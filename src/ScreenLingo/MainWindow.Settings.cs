@@ -41,8 +41,9 @@ public partial class MainWindow
             Refresh();
         };
         Loaded += RestoreOnce;
-        Closing += (_, _) =>
+        Closing += (_, e) =>
         {
+            if (!Library.CanLeave()) { e.Cancel = true; return; }
             if (_store == null || _needsConfirmation) return;
             try { _store.Save(CurrentPreferences()); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -162,7 +163,7 @@ public partial class MainWindow
     private void TranslateFromKeyboard()
     {
         if (_capturing || _editing || _lifetime.IsCancellationRequested) return;
-        Library.Close();
+        if (!Library.Close()) return;
         if (IsFixed && _area == null)
         {
             _captureError = ActivePick.Length > 0 ? $"请先按 {ActivePick} 选择区域。" : "请先点击「选择固定区域」。";

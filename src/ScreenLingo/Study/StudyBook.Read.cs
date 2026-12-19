@@ -4,23 +4,25 @@ using System.IO;
 namespace ScreenLingo.Study;
 
 internal sealed record Entry(long Id, bool Grammar, string Name, string Language, string Reading,
-    string Pos, string Summary, long Count, string Created);
+    string Pos, string Summary, long Count, string Created, string Key, int Level, string Memo);
 internal sealed record Context(string Original, string Translation, string Fragment, string Note,
     string Pattern, string Example, string ExampleZh, string Created);
-internal sealed record BookPage(long Words, long Grammar, List<Entry> Entries);
+internal sealed record BookPage(long Words, long Grammar, List<Entry> Entries, long Matches = 0);
+internal sealed record BookFilter(string Query = "", int Level = -1, string Language = "", int Order = 0);
 
 internal sealed partial class StudyBook
 {
     internal const int PageSize = 30;
 
-    internal BookPage Browse(bool grammar, int page)
+    internal BookPage Browse(bool grammar, int page, BookFilter? filter = null)
     {
         if (!Exists) return new(0, 0, []);
         using var db = Open(false);
         using var tx = db.BeginTransaction(deferred: true);
         using var cmd = db.CreateCommand();
         cmd.Transaction = tx;
-        if (Version(cmd) == 0) return new(0, 0, []);
+        long version = Version(cmd);
+        if (version == 0) return new(0, 0, []);
         cmd.CommandText = "SELECT count(*) FROM Vocabulary";
         long words = (long)cmd.ExecuteScalar()!;
         cmd.CommandText = "SELECT count(*) FROM Grammar";
@@ -29,11 +31,29 @@ internal sealed partial class StudyBook
         string fields = grammar
             ? "Canonical, '', '', (SELECT Note FROM GrammarExamples WHERE EntryId=t.Id ORDER BY Id DESC LIMIT 1)"
             : "Lemma, Reading, Pos, Meaning";
+        filter ??= new();
+        string level = version == 1 ? "0" : "t.Mastery";
+        string memo = version == 1 ? "''" : "t.Memo";
+        string name = grammar ? "Canonical" : "Lemma || char(10) || Reading || char(10) || Pos || char(10) || Meaning";
+        string examples = grammar ? "Pattern || char(10) || Note || char(10) || Example || char(10) || ExampleZh" : "Meaning";
+        string where = $"""
+            FROM {table} t WHERE ($level=-1 OR {level}=$level)
+            AND ($lang='' OR Language=$lang)
+            AND ($q='' OR instr(lower({name} || char(10) || {memo}),lower($q))>0
+                OR EXISTS(SELECT 1 FROM {table}Examples e WHERE e.EntryId=t.Id AND
+                instr(lower(Fragment || char(10) || Original || char(10) || Translation || char(10) || {examples}),lower($q))>0))
+            """;
+        cmd.Parameters.AddWithValue("$q", filter.Query.Trim());
+        cmd.Parameters.AddWithValue("$lang", filter.Language);
+        cmd.Parameters.AddWithValue("$level", filter.Level);
+        cmd.CommandText = "SELECT count(*) " + where;
+        long matches = (long)cmd.ExecuteScalar()!;
+        string order = filter.Order switch { 1 => "t.Id ASC", 2 => "ExampleCount DESC, t.Id DESC", _ => "t.Id DESC" };
         cmd.CommandText = $"""
             SELECT Id, Language, {fields},
-                (SELECT count(*) FROM {table}Examples WHERE EntryId=t.Id),
-                date(CreatedAt,'localtime')
-            FROM {table} t ORDER BY Id DESC LIMIT $limit OFFSET $offset
+                (SELECT count(*) FROM {table}Examples WHERE EntryId=t.Id) AS ExampleCount,
+                date(CreatedAt,'localtime'), IdentityKey, {level}, {memo}
+            {where} ORDER BY {order} LIMIT $limit OFFSET $offset
             """;
         cmd.Parameters.AddWithValue("$limit", PageSize);
         cmd.Parameters.AddWithValue("$offset", (long)page * PageSize);
@@ -41,8 +61,9 @@ internal sealed partial class StudyBook
         List<Entry> entries = [];
         while (rows.Read())
             entries.Add(new(rows.GetInt64(0), grammar, rows.GetString(2), rows.GetString(1),
-                rows.GetString(3), rows.GetString(4), rows.GetString(5), rows.GetInt64(6), rows.GetString(7)));
-        return new(words, points, entries);
+                rows.GetString(3), rows.GetString(4), rows.GetString(5), rows.GetInt64(6), rows.GetString(7),
+                rows.GetString(8), rows.GetInt32(9), rows.GetString(10)));
+        return new(words, points, entries, matches);
     }
 
     internal List<Context> Examples(Entry entry)

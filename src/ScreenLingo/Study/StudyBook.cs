@@ -47,7 +47,7 @@ internal sealed partial class StudyBook(string path)
     {
         cmd.CommandText = "PRAGMA user_version";
         long version = (long)cmd.ExecuteScalar()!;
-        if (version > 1) throw new InvalidDataException("学习本由较新版本创建，请升级译读。");
+        if (version > 2) throw new InvalidDataException("学习本由较新版本创建，请升级译读。");
         return version;
     }
 

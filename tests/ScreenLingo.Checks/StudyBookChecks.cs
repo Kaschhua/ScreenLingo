@@ -69,12 +69,40 @@ internal static partial class Program
             var contexts = book.Examples(points.Entries.Last());
             Assert(contexts.Count == 2 && contexts.First().Original == "働いております。" &&
                 contexts.Last().ExampleZh == "我住在东京。", "grammar history");
+            Assert(book.Browse(false, 0, new("IT'S",0,"en")).Matches == 1 &&
+                book.Browse(true, 0, new("东京")).Matches == 2 &&
+                book.Browse(false, 0, new("覚えた")).Matches == 1 &&
+                book.Browse(false, 0, new("おぼえる")).Matches == 1, "v1 search fields");
+            var original = list.Entries.Last();
+            try { book.Edit(original, 8, "invalid"); throw new Exception("bad level accepted"); }
+            catch (SqliteException ex) when (ex.SqliteErrorCode == 19) { }
+            cmd.CommandText = "PRAGMA user_version";
+            Assert((long)cmd.ExecuteScalar()! == 1, "migration rollback");
+            book.Edit(original, 2, "100%_新技能");
+            var changed = new StudyBook(path).Browse(false, 0, new("%_",2,"ja")).Entries.Single();
+            Assert(changed.Id == original.Id && changed.Memo == "100%_新技能" &&
+                book.Browse(false, 0, new(Order:1)).Entries.First().Id == original.Id &&
+                book.Browse(false, 0, new(Order:2)).Entries.First().Id == original.Id, "combined filters, literal and sort");
+            try { book.Delete(original); throw new Exception("stale delete"); } catch (InvalidDataException) { }
+            var undo = book.Delete(changed);
+            Assert(Count("VocabularyExamples") == 2 && book.Lookup([first])[0] == BookmarkState.New, "cascade");
+            undo();
+            Assert(book.Examples(changed).Count == 2 && book.Browse(false,0,new(Level:2)).Entries.Single() == changed,
+                "restore word with metadata");
+            var grammar = points.Entries.Last();
+            book.Edit(grammar, 1, "复习敬语");
+            var edited = book.Browse(true,0,new("敬语",1)).Entries.Single();
+            var recover = book.Delete(edited);
+            Assert(book.Browse(true,0).Grammar == 1, "delete grammar");
+            recover();
+            Assert(book.Examples(edited).SequenceEqual(contexts), "grammar restore");
+            Console.WriteLine("PASS v1 migration rollback, v2 notes, search, sort, filters, stale edits, cascade and undo");
             for (int i = 0; i < StudyBook.PageSize; ++i)
                 book.Save(Bookmark.For(a, w with { Lemma = $"word{i}" }));
             Assert(book.Browse(false, 1).Entries.Count == 3 &&
                 book.Browse(false, 0).Entries.Count == StudyBook.PageSize, "page boundaries");
             Assert(book.Lookup([retry])[0] == BookmarkState.Saved, "retry with apostrophe");
-            cmd.CommandText = "PRAGMA user_version=2";
+            cmd.CommandText = "PRAGMA user_version=3";
             cmd.ExecuteNonQuery();
             try { book.Save(first); throw new Exception("newer database accepted"); }
             catch (InvalidDataException) { }

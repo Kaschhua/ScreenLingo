@@ -25,8 +25,8 @@ public partial class LessonView : UserControl
     public LessonView()
     {
         InitializeComponent();
-        Loaded += (_, _) => { Saved += RefreshRelated; RefreshBookmarks(); };
-        Unloaded += (_, _) => { Saved -= RefreshRelated; _generation++; };
+        Loaded += (_, _) => { Saved += RefreshRelated; BookChanged += RefreshBookmarks; RefreshBookmarks(); };
+        Unloaded += (_, _) => { Saved -= RefreshRelated; BookChanged -= RefreshBookmarks; _generation++; };
     }
 
     public void SetSize(int size)

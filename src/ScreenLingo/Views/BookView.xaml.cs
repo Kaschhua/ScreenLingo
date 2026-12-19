@@ -24,6 +24,7 @@ public partial class BookView : UserControl
     public BookView()
     {
         InitializeComponent();
+        SetupManagement();
         Loaded += (_, _) => LessonView.Saved += OnSaved;
         Unloaded += (_, _) => LessonView.Saved -= OnSaved;
     }
@@ -44,9 +45,12 @@ public partial class BookView : UserControl
         LoadPage();
     }
 
-    internal void Close()
+    internal bool Close()
     {
-        if (Visibility != Visibility.Visible) return;
+        if (Visibility != Visibility.Visible) return true;
+        if (!CanLeave()) return false;
+        EndUndo();
+        _debounce.Stop();
         ++_revision;
         Visibility = Visibility.Collapsed;
         Rows.Children.Clear();
@@ -55,10 +59,12 @@ public partial class BookView : UserControl
         _selected = null;
         SetDetail(false);
         Exit?.Invoke();
+        return true;
     }
 
     internal void Back()
     {
+        if (!CanLeave()) return;
         if (_entry == null) { Close(); return; }
         ++_revision;
         _entry = null;
@@ -121,6 +127,8 @@ public partial class BookView : UserControl
 
     private async void LoadPage()
     {
+        _debounce.Stop();
+        Matches.Visibility = Visibility.Collapsed;
         _dirty = false;
         _selected = null;
         Rows.Children.Clear();
@@ -129,11 +137,21 @@ public partial class BookView : UserControl
         bool grammar = Grammar;
         int page = _page;
         var book = _book;
-        var data = await Read(() => book.Browse(grammar, page));
+        var filter = new BookFilter(Search.Text, _level - 1, Languages[_language], _order);
+        var data = await Read(() => book.Browse(grammar, page, filter));
         if (data == null) return;
         Words.Content = $"单词   {data.Words}";
         Points.Content = $"语法   {data.Grammar}";
-        long count = grammar ? data.Grammar : data.Words;
+        long count = data.Matches;
+        if (page > 0 && page * StudyBook.PageSize >= count)
+        {
+            _page = (int)(Math.Max(0, count - 1) / StudyBook.PageSize);
+            LoadPage();
+            return;
+        }
+        bool filtered = _level != 0 || _language != 0 || !string.IsNullOrWhiteSpace(filter.Query);
+        Matches.Visibility = filtered ? Visibility.Visible : Visibility.Collapsed;
+        Matches.Text = $"符合条件的条目  {count}";
         long pages = (count + StudyBook.PageSize - 1) / StudyBook.PageSize;
         _hasPages = pages > 1;
         Pages.Visibility = pages > 1 ? Visibility.Visible : Visibility.Collapsed;
@@ -142,6 +160,7 @@ public partial class BookView : UserControl
         Position.Text = $"{page + 1} / {pages}";
         if (count == 0)
         {
+            if (filtered) { Message("没有匹配的条目", "换个关键词，或点击「重置」清除筛选。"); return; }
             Message(grammar ? "还没有收藏语法" : "还没有收藏单词",
                 "回到学习模式，点击讲解旁的 ☆ 就能收藏。");
             return;
@@ -151,7 +170,7 @@ public partial class BookView : UserControl
             if (Rows.Children.Count > 0) Rows.Children.Add(Divider());
             var content = new StackPanel();
             var top = new DockPanel();
-            var badge = Label($"{entry.Count} 例  ›", 13, "Muted");
+            var badge = Label($"{Levels[entry.Level + 1]} · {entry.Count} 例  ›", 12, entry.Level == 2 ? "Accent" : "Muted");
             badge.VerticalAlignment = VerticalAlignment.Center;
             DockPanel.SetDock(badge, Dock.Right);
             top.Children.Add(badge);
@@ -170,6 +189,7 @@ public partial class BookView : UserControl
             System.Windows.Automation.AutomationProperties.SetName(button, entry.Name + " " + summary.Text);
             button.Click += (_, _) =>
             {
+                _debounce.Stop();
                 _selected = button;
                 _offset = ListScroll.VerticalOffset;
                 LoadDetail(entry);
@@ -196,6 +216,7 @@ public partial class BookView : UserControl
         var card = new Border { Child = header, Padding = new Thickness(15,10,15,14), CornerRadius = new CornerRadius(10) };
         card.SetResourceReference(BackgroundProperty, "Soft");
         Details.Children.Add(card);
+        AddEditor(entry);
         foreach (var item in items)
         {
             var block = new StackPanel { Margin = new Thickness(4,12,4,16) };

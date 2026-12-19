@@ -14,6 +14,8 @@ namespace ScreenLingo.Views;
 public partial class LessonView
 {
     internal static event Action<Bookmark>? Saved;
+    internal static event Action? BookChanged;
+    internal static void RefreshStars() => BookChanged?.Invoke();
     private readonly List<(Bookmark Item, Button Button)> _buttons = [];
     private int _generation;
     internal StudyBook Book { get; set; } = StudyBook.Local;

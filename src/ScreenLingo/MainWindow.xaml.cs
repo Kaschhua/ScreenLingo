@@ -115,7 +115,7 @@ public partial class MainWindow : Window
     private void Pick(object sender, RoutedEventArgs e)
     {
         if (_capturing) return;
-        Library.Close();
+        if (!Library.Close()) return;
         if (IsFixed) PickFixed();
         else Run(sender, e);
     }
@@ -180,7 +180,7 @@ public partial class MainWindow : Window
     private async void Run(object sender, RoutedEventArgs e)
     {
         if (_capturing) return;
-        Library.Close();
+        if (!Library.Close()) return;
         if (IsFixed && !_area.HasValue) { PickFixed(); return; }
         if (_needsConfirmation) { Message("请先在设置中确认服务并保存，再翻译选区。"); return; }
         long now = Environment.TickCount64;
