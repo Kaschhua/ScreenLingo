@@ -9,7 +9,7 @@
     <ApplicationManifest>../../src/ScreenLingo/app.manifest</ApplicationManifest>
     <AssemblyName>Yidu.GlassLab</AssemblyName>
     <Product>译读 · 玻璃实验室</Product>
-    <Version>0.1.0</Version>
+    <Version>0.2.0</Version>
   </PropertyGroup>
   <ItemGroup>
     <None Include="obj/native/GlassBackdrop.dll" Link="GlassBackdrop.dll"

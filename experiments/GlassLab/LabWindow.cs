@@ -9,13 +9,13 @@ namespace GlassLab;
 
 internal sealed partial class LabWindow : Window
 {
-    private record Preset(string Title, int Softness, int Tint, string Base, float Saturation);
+    private record Preset(string Title, int Softness, int Transparency, string Base, float Saturation);
     private static readonly Preset[] Materials =
     [
-        new("清透", 56, 29, "#D9F4FF", 1.5f),
-        new("柔雾", 90, 51, "#F0EEFF", 1.18f),
-        new("夜澜", 78, 59, "#0D1938", 1.45f),
-        new("对照", 0, 74, "#EDF1FC", 1)
+        new("清透", 15, 90, "#D9F4FF", 1.3f),
+        new("柔雾", 80, 72, "#F0EEFF", 1.18f),
+        new("夜澜", 64, 68, "#0D1938", 1.45f),
+        new("对照", 0, 26, "#EDF1FC", 1)
     ];
     private record Sentence(string Chinese, string Japanese, string Pattern, string Explain, string Example);
     private static readonly Sentence[] Samples =
@@ -29,7 +29,7 @@ internal sealed partial class LabWindow : Window
     ];
     private readonly Preset[] _values = (Preset[])Materials.Clone();
     private GlassLayer? _layer;
-    private int _index = 1, _sample;
+    private int _index, _sample;
     private bool _changing, _pending, _compact, _expanded = true;
     private readonly RadialGradientBrush _shine = new()
     {
@@ -69,7 +69,7 @@ internal sealed partial class LabWindow : Window
         Softness.IsEnabled = _index != 3;
         Softness.Opacity = Softness.IsEnabled ? 1 : .4;
         Softness.Value = p.Softness;
-        Tint.Value = p.Tint;
+        Transparency.Value = p.Transparency;
         _changing = false;
         bool dark = _index == 2;
         void Set(string key, string day, string night) =>
@@ -77,7 +77,6 @@ internal sealed partial class LabWindow : Window
         Set("Ink","#131D36","#FAFBFF");
         Set("Muted","#34405B","#D8E4FF");
         Set("Accent","#3D38A2","#C0D1FF");
-        Set("Wash","#4CFFFFFF","#35263858");
         Set("Active","#CEFFFFFF","#5F748CBD");
         Set("Edge","#A4FFFFFF","#4ACFDFFF");
         Set("TrackColor","#36263757","#50D4DFFF");
@@ -91,7 +90,7 @@ internal sealed partial class LabWindow : Window
     private void Adjust(object sender, RoutedPropertyChangedEventArgs<double> e)
     {
         if (_changing || !IsInitialized) return;
-        _values[_index] = _values[_index] with { Softness=(int)Softness.Value, Tint=(int)Tint.Value };
+        _values[_index] = _values[_index] with { Softness=(int)Softness.Value, Transparency=(int)Transparency.Value };
         ApplyLook();
     }
 
@@ -99,23 +98,29 @@ internal sealed partial class LabWindow : Window
     {
         var p = _values[_index];
         BlurValue.Text = _index == 3 ? "关闭" : p.Softness + "%";
-        TintValue.Text = p.Tint + "%";
+        TransparencyValue.Text = p.Transparency + "%";
         var color = Parse(p.Base);
+        double density = (100-p.Transparency)/100.0;
+        // Fade the overlapping control and highlight layers too, without fading the text.
+        double strength = Math.Min(1,density/.5);
+        Resources["Wash"] = new SolidColorBrush(_index==2 ? Parse("#35263858") : Parse("#4CFFFFFF"))
+            { Opacity = strength };
         Brush Fill(bool toolbar)
         {
-            double density = p.Tint/100.0;
-            if (toolbar) density += (1-density)*.40;
-            if (_index==3) return new SolidColorBrush(color) { Opacity=Math.Max(.01,density) };
-            Color Stop(double alpha) => Color.FromArgb((byte)Math.Clamp(alpha*255,2,255), color.R,color.G,color.B);
+            // One alpha step keeps the clear panel draggable on layered Windows.
+            double alpha = density + (toolbar ? strength*(1-density)*.16 : 0);
+            if (_index==3) return new SolidColorBrush(color) { Opacity=Math.Max(1d/255,alpha) };
+            double edge = (1-alpha)*strength;
+            Color Stop(double a) => Color.FromArgb((byte)Math.Clamp(Math.Round(a*255),1,255), color.R,color.G,color.B);
             return new LinearGradientBrush {
                 StartPoint=new Point(0,0),EndPoint=new Point(.88,1),
-                GradientStops={ new GradientStop(Stop(density + (1-density)*.19),0),
-                    new GradientStop(Stop(density),.48),new GradientStop(Stop(density+(1-density)*.10),1) }
+                GradientStops={ new GradientStop(Stop(alpha + edge*.12),0),
+                    new GradientStop(Stop(alpha),.48),new GradientStop(Stop(alpha+edge*.06),1) }
             };
         }
         Controls.Background=Fill(true);
         Reading.Background=Fill(false);
-        LightTop.Opacity=LightBottom.Opacity=_index switch { 3=>0,2=>.37,1=>.72,_=>1 };
+        LightTop.Opacity=LightBottom.Opacity=strength * (_index switch { 3=>0,2=>.37,1=>.72,_=>1 });
         QueueGlass();
     }
 
@@ -128,9 +133,8 @@ internal sealed partial class LabWindow : Window
             _pending=false;
             var p = _values[_index];
             _layer.Enabled = _index!=3 && p.Softness>0;
-            // Mix in the system backdrop first. Then broaden its diffusion in quantized steps.
-            _layer.Mix = Math.Min(1,p.Softness/65f);
-            _layer.Blur = Math.Max(0, (p.Softness-45)/5)*2;
+            // HostBackdrop is already blurred. Zero bypasses it entirely.
+            _layer.Blur = MathF.Round(p.Softness * p.Softness * .0025f);
             _layer.Saturation = p.Saturation;
             _layer.Update();
             Hint.Text = _layer.Error ?? (_index==3 ? "普通半透明 · 无背景模糊" : "1 – 4 切换材质　·　M 精简");

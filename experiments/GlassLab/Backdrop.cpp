@@ -123,12 +123,11 @@ extern "C" __declspec(dllexport) void DestroyGlass(Backdrop* glass) noexcept { d
 extern "C" __declspec(dllexport) void HideGlass(Backdrop* glass) noexcept { ShowWindow(glass->surface,SW_HIDE); }
 
 extern "C" __declspec(dllexport) HRESULT PlaceGlass(Backdrop* glass, HWND front,
-    Pane* panes, int count, float sigma, float saturation, float opacity) noexcept {
+    Pane* panes, int count, float sigma, float saturation) noexcept {
     try {
         RECT bounds{};
         if (!GetWindowRect(front,&bounds)) winrt::throw_last_error();
         glass->material(sigma,saturation);
-        glass->visual.Opacity(opacity);
         HRGN mask = CreateRectRgn(0,0,0,0);
         for (int i=0; i<count; ++i) {
             auto p = panes[i];

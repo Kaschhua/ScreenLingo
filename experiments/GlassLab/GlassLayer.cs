@@ -17,7 +17,7 @@ internal sealed class GlassLayer : IDisposable
     [DllImport(Library)] private static extern void HideGlass(nint layer);
     [DllImport(Library)] private static extern void DestroyGlass(nint layer);
     [DllImport(Library)] private static extern int PlaceGlass(nint layer, nint hwnd, [In] Pane[] panes,
-        int count, float sigma, float saturation, float opacity);
+        int count, float sigma, float saturation);
 
     private nint _layer;
     private readonly Window _window;
@@ -26,7 +26,6 @@ internal sealed class GlassLayer : IDisposable
     public string? Error { get; private set; }
     public float Blur { get; set; } = 8;
     public float Saturation { get; set; } = 1.35f;
-    public float Mix { get; set; } = 1;
     public bool Enabled { get; set; } = true;
 
     public GlassLayer(Window window, params Border[] cards)
@@ -74,7 +73,7 @@ internal sealed class GlassLayer : IDisposable
                 Height=Px(card.ActualHeight), Radius=Px(card.CornerRadius.TopLeft) };
         }
         if (count == 0) { HideGlass(_layer); return; }
-        int hr = PlaceGlass(_layer,_hwnd,rects,count,(float)(Blur*dpi),Saturation,Mix);
+        int hr = PlaceGlass(_layer,_hwnd,rects,count,(float)(Blur*dpi),Saturation);
         if (hr < 0)
         {
             Error = $"材质不可用 · {hr:X8}";

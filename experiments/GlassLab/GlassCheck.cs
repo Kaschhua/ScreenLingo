@@ -86,6 +86,30 @@ internal static class GlassCheck
                     await Task.Delay(160);
                     Log($"preset {i+1} {lab.Hint.Text} {lab.ActualWidth:0}x{lab.ActualHeight:0}");
                     if(lab.Hint.Text.Contains("不可用")) throw new Exception("Preset unavailable");
+                    if(i==0)
+                    {
+                        var pt = lab.Reading.PointToScreen(new Point(333,64));
+                        var clear = Sample("clear preset",pt);
+                        var clearColor=lastColor;
+                        lab.Transparency.Value=0;
+                        await Task.Delay(120);
+                        var opaque = Sample("opaque",pt);
+                        var opaqueColor=lastColor;
+                        lab.Transparency.Value=100;
+                        await Task.Delay(140);
+                        var glass=Sample("zero tint, system blur",pt);
+                        var glassColor=lastColor;
+                        lab.Softness.Value=0;
+                        await Task.Delay(170);
+                        var transparent = Sample("transparent",pt);
+                        var toolbar = Sample("transparent controls",lab.Controls.PointToScreen(new Point(180,6)));
+                        if(opaque>10 || clear>60 || glass>60 || transparent<230 || toolbar<230 ||
+                            (opaqueColor>>16)<=(clearColor>>16) || (clearColor>>16)<=(glassColor>>16) ||
+                            lab.Chinese.Opacity!=1 || lab.LightTop.Opacity!=0)
+                            throw new Exception("unexpected transparency range");
+                        lab.Transparency.Value=90;
+                        lab.Softness.Value=15;
+                    }
                     if(i==1)
                     {
                         lab.Left+=14;
