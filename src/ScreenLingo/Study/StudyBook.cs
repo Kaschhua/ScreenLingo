@@ -26,7 +26,7 @@ internal sealed record Bookmark(Translation Sentence, Word? Word, GrammarPoint? 
     internal string Table => Word == null ? "Grammar" : "Vocabulary";
 }
 
-internal sealed class StudyBook(string path)
+internal sealed partial class StudyBook(string path)
 {
     internal bool Exists => File.Exists(path);
     internal static readonly StudyBook Local = new(Path.Combine(

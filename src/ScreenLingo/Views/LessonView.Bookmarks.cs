@@ -13,7 +13,7 @@ namespace ScreenLingo.Views;
 
 public partial class LessonView
 {
-    private static event Action<Bookmark>? Saved;
+    internal static event Action<Bookmark>? Saved;
     private readonly List<(Bookmark Item, Button Button)> _buttons = [];
     private int _generation;
     internal StudyBook Book { get; set; } = StudyBook.Local;
@@ -53,7 +53,7 @@ public partial class LessonView
             RefreshBookmarks();
     }
 
-    private static bool StorageError(Exception e) =>
+    internal static bool StorageError(Exception e) =>
         e is IOException or SqliteException or UnauthorizedAccessException or InvalidDataException
             or InvalidOperationException or TypeInitializationException or DllNotFoundException;
 
@@ -88,7 +88,7 @@ public partial class LessonView
     private async Task SaveBookmark(Button button, Bookmark item)
     {
         if (!Book.Exists && MessageBox.Show(Window.GetWindow(this),
-            "收藏会将本句原文、译文和所选讲解保存在本机，不保存截图。当前版本仅支持收藏，暂不能浏览列表或删除。继续吗？",
+            "收藏会将本句原文、译文和所选讲解保存在本机学习本中，不保存截图。当前版本暂不支持删除。继续吗？",
             "收藏到学习本", MessageBoxButton.OKCancel, MessageBoxImage.Information) != MessageBoxResult.OK) return;
         button.IsEnabled = false;
         button.Content = "…";

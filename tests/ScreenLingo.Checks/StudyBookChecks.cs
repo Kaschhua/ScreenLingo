@@ -17,6 +17,7 @@ internal static partial class Program
         {
             string path = Path.Combine(folder.FullName, "study.db");
             var book = new StudyBook(path);
+            Assert(book.Browse(false, 0).Words == 0 && !book.Exists, "empty list does not create database");
             var a = new Translation("まだ覚えております。", "我还记得。", "ja");
             var b = new Translation("技を覚えた。", "学会了技能。", "ja");
             var w = new Word("覚えて", "覚える", "おぼえる", "动词", "记得");
@@ -61,6 +62,17 @@ internal static partial class Program
             cmd.CommandText = "DROP TRIGGER fail";
             cmd.ExecuteNonQuery();
             book.Save(retry);
+            var list = book.Browse(false, 0);
+            Assert(list.Words == 3 && list.Grammar == 2 && list.Entries.First().Name == "it's"
+                && book.Examples(list.Entries.Last()).First().Note == "学会", "word order and meanings");
+            var points = book.Browse(true, 0);
+            var contexts = book.Examples(points.Entries.Last());
+            Assert(contexts.Count == 2 && contexts.First().Original == "働いております。" &&
+                contexts.Last().ExampleZh == "我住在东京。", "grammar history");
+            for (int i = 0; i < StudyBook.PageSize; ++i)
+                book.Save(Bookmark.For(a, w with { Lemma = $"word{i}" }));
+            Assert(book.Browse(false, 1).Entries.Count == 3 &&
+                book.Browse(false, 0).Entries.Count == StudyBook.PageSize, "page boundaries");
             Assert(book.Lookup([retry])[0] == BookmarkState.Saved, "retry with apostrophe");
             cmd.CommandText = "PRAGMA user_version=2";
             cmd.ExecuteNonQuery();

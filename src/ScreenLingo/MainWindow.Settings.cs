@@ -162,6 +162,7 @@ public partial class MainWindow
     private void TranslateFromKeyboard()
     {
         if (_capturing || _editing || _lifetime.IsCancellationRequested) return;
+        Library.Close();
         if (IsFixed && _area == null)
         {
             _captureError = ActivePick.Length > 0 ? $"请先按 {ActivePick} 选择区域。" : "请先点击「选择固定区域」。";

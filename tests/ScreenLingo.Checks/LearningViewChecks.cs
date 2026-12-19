@@ -67,6 +67,7 @@ internal static partial class Program
             Assert(panel.Book.Lookup([Bookmark.For(Sample, Details.Words[0]), Bookmark.For(Sample, Details.Grammar[0])])
                 .All(x => x == BookmarkState.Saved), "bookmark UI stored correct examples");
             save("study-book", 440, 1250);
+            CheckLibrary(w, save);
             Console.WriteLine("PASS grammar and basic word star buttons");
         }
         finally { panel.Book = StudyBook.Local; temp.Delete(true); }

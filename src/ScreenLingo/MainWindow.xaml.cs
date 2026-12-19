@@ -39,6 +39,12 @@ public partial class MainWindow : Window
         _prefs = store?.Load(out warning) ?? new Preferences();
         _session = session ?? new ReadingSession(_prefs.Engine());
         InitializeComponent();
+        ReaderPage.SizeChanged += (_, _) => Languages.Visibility = VisibleIf(ReaderPage.ActualWidth >= 438);
+        Library.Exit += () =>
+        {
+            ReaderPage.Visibility = Visibility.Visible;
+            OpenBook.Focus();
+        };
         Scroll.SizeChanged += (_, e) => EmptyIcon.Visibility = VisibleIf(e.NewSize.Height >= 190);
         _timer.Tick += (_, _) => UpdateTime();
         _session.Changed += Refresh;
@@ -109,6 +115,7 @@ public partial class MainWindow : Window
     private void Pick(object sender, RoutedEventArgs e)
     {
         if (_capturing) return;
+        Library.Close();
         if (IsFixed) PickFixed();
         else Run(sender, e);
     }
@@ -173,6 +180,7 @@ public partial class MainWindow : Window
     private async void Run(object sender, RoutedEventArgs e)
     {
         if (_capturing) return;
+        Library.Close();
         if (IsFixed && !_area.HasValue) { PickFixed(); return; }
         if (_needsConfirmation) { Message("请先在设置中确认服务并保存，再翻译选区。"); return; }
         long now = Environment.TickCount64;
@@ -220,9 +228,21 @@ public partial class MainWindow : Window
     }
     private void Cancel(object sender, RoutedEventArgs e) => _session.Cancel();
 
+    private void ShowBook(object sender, RoutedEventArgs e)
+    {
+        ReaderPage.Visibility = Visibility.Hidden;
+        Library.Open(LessonContent.Book);
+    }
+
     private void Shortcut(object sender, KeyEventArgs e)
     {
         if (e.IsRepeat || _capturing) return;
+        if (e.Key == Key.Escape && Library.Visibility == Visibility.Visible)
+        {
+            Library.Back();
+            e.Handled = true;
+            return;
+        }
         if (e.Key == Key.Escape && _session.Stage != Work.Idle) _session.Cancel();
         else if (Keyboard.Modifiers == ModifierKeys.Control && e.Key == Key.R) Pick(sender, e);
         else if (Keyboard.Modifiers == ModifierKeys.Control && e.Key == Key.Enter) Run(sender, e);
