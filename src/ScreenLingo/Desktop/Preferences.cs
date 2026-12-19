@@ -1,0 +1,141 @@
+using System;
+using System.IO;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using System.Threading;
+using System.Threading.Tasks;
+using ScreenLingo.Engine;
+
+namespace ScreenLingo.Desktop;
+
+internal sealed record Preferences
+{
+    public string Provider { get; init; } = "cli";
+    public ApiProfile OpenAI { get; init; } = ApiProfile.Default("openai");
+    public ApiProfile DeepSeek { get; init; } = ApiProfile.Default("deepseek");
+    public ApiProfile? Custom { get; init; }
+
+    [JsonIgnore] public ApiProfile? Active => Provider == "cli" ? null : For(Provider);
+
+    public ApiProfile For(string provider) => provider switch
+    {
+        "openai" => OpenAI,
+        "deepseek" => DeepSeek,
+        "custom" => Custom ?? ApiProfile.Default("custom"),
+        _ => throw new TranslationException("请重新选择翻译服务。")
+    };
+
+    public Preferences Select(ApiProfile profile)
+    {
+        var validated = profile.Validate();
+        return validated.Provider switch
+        {
+            "openai" => this with { Provider = "openai", OpenAI = validated },
+            "deepseek" => this with { Provider = "deepseek", DeepSeek = validated },
+            "custom" => this with { Provider = "custom", Custom = validated },
+            _ => throw new TranslationException("无法保存该翻译服务。")
+        };
+    }
+    public string Language { get; init; } = "auto";
+    public string Theme { get; init; } = "system";
+    public string FrameStyle { get; init; } = "star";
+    public int TextSize { get; init; } = 19;
+    public bool Topmost { get; init; } = true;
+    public bool Study { get; init; }
+    public bool FixedSelection { get; init; }
+    public bool HasBasics { get; init; }
+    public bool ShowReadings { get; init; } = true;
+    public string SelectShortcut { get; init; } = GlobalHotkeys.DefaultSelect;
+    public string TranslateShortcut { get; init; } = GlobalHotkeys.DefaultTranslate;
+    public SavedPlacement? Placement { get; init; }
+
+    public Preferences Validate()
+    {
+        if (!GlobalHotkeys.TryNormalize(SelectShortcut ?? "", out var pick)) pick = "";
+        if (!GlobalHotkeys.TryNormalize(TranslateShortcut ?? "", out var run) || pick == run) run = "";
+        if (OpenAI?.Provider != "openai" || DeepSeek?.Provider != "deepseek"
+            || (Custom != null && Custom.Provider != "custom")
+            || Provider is not ("cli" or "openai" or "deepseek" or "custom")
+            || (Provider == "custom" && Custom == null))
+            throw new TranslationException("服务配置无效，请重新设置。");
+        return this with
+        {
+            OpenAI = OpenAI.Validate(),
+            DeepSeek = DeepSeek.Validate(),
+            Custom = Custom?.Validate(),
+            Language = Language is "ja" or "en" ? Language : "auto",
+            Theme = Theme is "dark" or "light" ? Theme : "system",
+            FrameStyle = FrameStyle is "focus" or "bookmark" or "badge" ? FrameStyle : "star",
+            TextSize = Math.Clamp(TextSize, 15, 28),
+            SelectShortcut = pick, TranslateShortcut = run
+        };
+    }
+
+    public ITranslationEngine Engine() => Active is { } profile
+        ? new SavedApiEngine(profile.Validate(), Language) : new CodexEngine(Language);
+
+    private sealed class SavedApiEngine(ApiProfile profile, string language) : ITranslationEngine
+    {
+        private ApiEngine Open() => new(profile, ApiCredential.Read(profile.CredentialTarget)
+            ?? throw new TranslationException($"没有可用的 {profile.Label} 密钥，请检查设置。"), sourceLanguage: language);
+        public Task<Translation> TranslateAsync(byte[] png, CancellationToken token) => Open().TranslateAsync(png, token);
+        public Task<Lesson> ExplainAsync(Translation translation, CancellationToken token, bool hasBasics = false)
+            => Open().ExplainAsync(translation, token, hasBasics);
+    }
+}
+
+internal sealed class PreferenceStore(string path, string? legacyPath = null)
+{
+    private static readonly string Folder = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ScreenLingo");
+    internal static PreferenceStore Default => new(Path.Combine(Folder, "preferences-v2.json"),
+        Path.Combine(Folder, "preferences.json"));
+
+    public Preferences Load(out string? warning)
+    {
+        warning = null;
+        try
+        {
+            bool migrate = !File.Exists(path);
+            string? input = migrate ? legacyPath : path;
+            if (input == null || !File.Exists(input)) return new();
+            if (new FileInfo(input).Length > 65536) throw new JsonException();
+            var json = File.ReadAllText(input);
+            var options = JsonSerializer.Deserialize<Preferences>(json) ?? throw new JsonException();
+            if (migrate)
+            {
+                using var legacy = JsonDocument.Parse(json);
+                var root = legacy.RootElement;
+                if (root.ValueKind != JsonValueKind.Object) throw new JsonException();
+                bool api = root.TryGetProperty("UseApi", out var used) && used.ValueKind == JsonValueKind.True;
+                var oldModel = root.TryGetProperty("Model", out var model) && model.ValueKind == JsonValueKind.String
+                    ? model.GetString() : null;
+                var openai = ApiProfile.Default("openai");
+                options = options with
+                {
+                    Provider = api ? "openai" : "cli",
+                    OpenAI = oldModel != null && ApiProfile.IsValidModel(oldModel) ? openai with { Model = oldModel } : openai,
+                    DeepSeek = ApiProfile.Default("deepseek"), Custom = null
+                };
+            }
+            return options.Validate();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or TranslationException)
+        {
+            warning = "偏好设置读取失败。请打开设置确认翻译服务并保存后再使用。";
+            return new();
+        }
+    }
+
+    public void Save(Preferences preferences)
+    {
+        string temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        try
+        {
+            File.WriteAllText(temp, JsonSerializer.Serialize(preferences.Validate(), new JsonSerializerOptions { WriteIndented = true }));
+            File.Move(temp, path, true);
+        }
+        finally { if (File.Exists(temp)) File.Delete(temp); }
+    }
+}

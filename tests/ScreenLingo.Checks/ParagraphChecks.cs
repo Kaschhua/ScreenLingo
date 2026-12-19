@@ -1,0 +1,279 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Controls;
+using ScreenLingo.Capture;
+using ScreenLingo.Desktop;
+using ScreenLingo.Engine;
+using ScreenLingo.Views;
+
+namespace ScreenLingo.Checks;
+
+internal static partial class Program
+{
+    internal const string PairsJson = """
+        {"sentences":[
+          {"source":"雨が降りそうです。","zh":"看样子要下雨了。","lang":"ja"},
+          {"source":"傘を持っていきましょう。","zh":"我们带把伞走吧。","lang":"ja"},
+          {"source":"駅まで歩いても、十分しかかかりません。","zh":"即使步行去车站，也只要十分钟。","lang":"ja"}]}
+        """;
+
+    internal const string NotesJson = """
+        {"lessons":[
+          {"id":3,"segments":[],"grammar":[{"quote":"十分しかかかりません","pattern":"しか～ない","note":"和否定形式连用，强调只需要十分钟。","example":"財布には百円しかない。","exampleZh":"钱包里只有一百日元。","level":"focus"}],"words":[]},
+          {"id":1,"segments":[{"text":"雨","reading":"あめ"},{"text":"が","reading":""},{"text":"降","reading":"ふ"},{"text":"りそうです。","reading":""}],"grammar":[{"quote":"降りそうです","pattern":"～そうです","note":"根据眼前的迹象推测快要下雨。","example":"雪が降りそうです。","exampleZh":"看样子要下雪了。","level":"focus"}],"words":[]},
+          {"id":2,"segments":[{"text":"傘","reading":"かさ"},{"text":"を","reading":""},{"text":"持","reading":"も"},{"text":"っていきましょう。","reading":""}],
+           "grammar":[{"quote":"持っていき","pattern":"～ていく","note":"把伞带到要去的地方，强调离开此处时随身带上。","example":"お弁当を持っていく。","exampleZh":"带上便当去。","level":"focus"},
+                      {"quote":"ましょう","pattern":"～ましょう","note":"礼貌地提议一起做某事。","example":"少し休みましょう。","exampleZh":"一起休息一下吧。","level":"basic"}],
+           "words":[{"surface":"傘","lemma":"傘","reading":"かさ","pos":"名词","meaning":"伞","level":"basic"}]}]}
+        """;
+
+    private static void ParagraphLive()
+    {
+        const string source = "今日は雨です。傘を持っていこう。";
+        var engine = new CodexEngine("ja");
+        var result = engine.TranslateAsync(MakeFrame(source, 0), default).GetAwaiter().GetResult();
+        Assert(result.Sentences?.Length == 2 && string.Concat(result.Sentences.Select(x => x.Source)) == source, "two sentences");
+        var notes = engine.ExplainAsync(result, default).GetAwaiter().GetResult();
+        for (int i = 0; i < 2; ++i)
+        {
+            var pair = result.Sentences![i];
+            var lesson = notes.BySentence![i];
+            Assert(lesson?.Grammar.Length > 0 && lesson.Grammar.All(g =>
+                pair.Source.Contains(g.Quote) && g.Example.Length > 0 && g.ExampleZh.Length > 0), "quoted grammar with examples");
+            Console.WriteLine($"{pair.Source} {pair.Zh} {lesson!.Grammar[0].Pattern}");
+        }
+    }
+
+    private static async Task CheckParagraph()
+    {
+        var result = ModelOutput.ParseTranslation(PairsJson);
+        Assert(result.Sentences?.Length == 3 && result.Zh == "看样子要下雨了。\n我们带把伞走吧。\n即使步行去车站，也只要十分钟。", "pairs in order");
+        var notes = ModelOutput.ParseLesson(NotesJson, result);
+        Assert(notes.BySentence!.Select(n => n!.Grammar[0].Pattern).SequenceEqual(["～そうです","～ていく","しか～ない"]), "unordered IDs");
+        var duplicate = ModelOutput.ParseLesson(NotesJson.Replace("\"id\":3","\"id\":1"), result);
+        Assert(duplicate.BySentence is [null, not null, null], "missing and duplicate IDs");
+        var partial = ModelOutput.ParseLesson(NotesJson.Replace("十分しかかかりません","降りそうです"), result);
+        Assert(partial.BySentence is [not null, not null, null], "reject another sentence's quote");
+        var engine = new FakeEngine { Translate = () => Task.FromResult(result), Explain = () => Task.FromResult(partial) };
+        engine.Explain = () => engine.Explanations == 1 ? Task.FromResult(partial) : throw new TranslationException("暂不可用");
+        var s = new ReadingSession(engine, (_, _) => Task.CompletedTask);
+        await s.SwitchAsync(true);
+        await s.TranslateAsync([1], DateTime.Now);
+        await s.ExplainSentenceAsync(0);
+        Assert(engine.Explanations == 2 && s.Notes?.BySentence![0] == partial.BySentence![0] && engine.LastInput == result.Sentences![2], "cached rows");
+        engine.Explain = () => throw new TranslationException("本句失败");
+        await s.ExplainSentenceAsync(2);
+        Assert(s.SentenceError == "本句失败" && s.Notes?.BySentence![0] == partial.BySentence![0], "failure isolated");
+        engine.Explain = () => Task.FromResult(notes.BySentence![2]!);
+        await s.ExplainSentenceAsync(2);
+        Assert(engine.LastInput == result.Sentences![2] && s.Notes!.BySentence!.SequenceEqual([partial.BySentence![0], partial.BySentence[1], notes.BySentence![2]]), "recover only missing ID");
+
+        var longPair = new Translation(new string('あ', 1499), "长句", "ja");
+        var longText = result with { Source = longPair.Source + "\n" + Sample.Source, Sentences = [longPair, Sample] };
+        engine.Translate = () => Task.FromResult(longText);
+        await s.TranslateAsync([2], DateTime.Now);
+        Assert(s.Notes?.BySentence is [null,null] && engine.Explanations == 4, "long text on demand");
+        var pending = new TaskCompletionSource<Lesson>();
+        engine.Explain = () => pending.Task;
+        var late = s.ExplainSentenceAsync(1);
+        await s.ExplainSentenceAsync(0);
+        Assert(engine.LastInput == Sample && engine.Explanations == 5, "one pending row");
+        s.Cancel();
+        engine.Explain = () => Task.FromResult(Details);
+        await s.ExplainSentenceAsync(1);
+        await s.SwitchAsync(false);
+        await s.SwitchAsync(true);
+        pending.SetResult(notes);
+        await late;
+        Assert(engine.Explanations == 6 && s.Notes!.BySentence![1] == Details, "ignore cancelled analysis and cache completed row");
+        Console.WriteLine("PASS paragraph pairing, ID validation, partial retry, long input and cancellation");
+    }
+
+    // Exercise the reading UI independently of screen capture, focus and global hotkeys.
+    private static void ParagraphDesktop()
+    {
+        var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+        var engine = new FakeEngine { Translate = () => Task.FromResult(ModelOutput.ParseTranslation(PairsJson)) };
+        var session = new ReadingSession(engine);
+        var window = new MainWindow(session) { ShowActivated = false, Topmost = false };
+        Exception? failure = null;
+        window.Loaded += async (_, _) =>
+        {
+            try
+            {
+                await session.TranslateAsync([1], DateTime.Now);
+                await Task.Delay(120);
+                Assert(window.ParagraphPane.IsVisible && !window.ParagraphTools.IsVisible &&
+                    !window.Chinese.IsVisible && engine.Requests == 1 && engine.Explanations == 0,
+                    "fresh desktop quick paragraph");
+                engine.Explain = () => Task.FromResult(ModelOutput.ParseLesson(NotesJson, session.Result!));
+                window.Study.IsChecked = true;
+                await CheckParagraphDesktop(window, session, engine);
+            }
+            catch (Exception ex) { failure = ex; }
+            finally { app.Shutdown(); }
+        };
+        app.Run(window);
+        if (failure != null) throw failure;
+    }
+
+    private static async Task CheckParagraphDesktop(MainWindow window, ReadingSession session, FakeEngine engine)
+    {
+        var result = ModelOutput.ParseTranslation(PairsJson);
+        engine.Translate = () => Task.FromResult(result);
+        engine.Explain = () => Task.FromResult(ModelOutput.ParseLesson(NotesJson, result));
+        window.FixArea.IsChecked = true;
+        window.SetRegion(new Region(100, 100, 320, 100));
+        await session.TranslateAsync([1], DateTime.Now);
+        await Task.Delay(120);
+        var view = (LessonView)((Border)window.SentenceRows.Children[0]).Child;
+        var height = view.ActualHeight;
+        var toggle = System.Windows.Automation.Peers.UIElementAutomationPeer.CreatePeerForElement(view.SentenceToggle)!;
+        var control = (System.Windows.Automation.Provider.IToggleProvider)toggle;
+        control.Toggle();
+        await Task.Delay(120);
+        Assert(view.Details.IsVisible && view.ActualHeight > height + 80, "expanded without resizing");
+        int beforeSwitch = engine.Explanations;
+        window.Quick.IsChecked = true;
+        await Task.Delay(120);
+        Assert(view.Original.IsVisible && view.SentenceZh.IsVisible && !window.Chinese.IsVisible &&
+            !view.Details.IsVisible && !view.SentenceToggle.IsVisible && !window.ParagraphTools.IsVisible,
+            "desktop quick pairs without lesson controls");
+        window.Study.IsChecked = true;
+        await Task.Delay(120);
+        Assert(view.Details.IsVisible && engine.Explanations == beforeSwitch, "desktop cached lesson restored");
+        control.Toggle();
+        await Task.Delay(120);
+        Assert(!view.Details.IsVisible && Math.Abs(view.ActualHeight - height) < 1, "collapsed without resizing");
+        Console.WriteLine("PASS paragraph disclosure in the desktop window at fixed width");
+        var notes = ModelOutput.ParseLesson(NotesJson, result).BySentence!;
+        engine.Translate = () => Task.FromResult(ModelOutput.ParseTranslation(PairsJson));
+        engine.Explain = () => Task.FromResult(engine.LastInput?.Sentences == null
+            ? notes[1]! : Lesson.ForParagraph([notes[0],null,notes[2]]));
+        int calls = engine.Explanations;
+        var recovering = session.TranslateAsync([2],DateTime.Now);
+        await Task.Delay(150);
+        Assert(window.RetryBanner.IsVisible && window.RetryProgress.Text.Contains("第 2 句") &&
+            window.Stop.IsVisible && window.SentenceRows.Children.Count == 3, "retry visible over translation");
+        await recovering.WaitAsync(TimeSpan.FromSeconds(3));
+        Assert(!window.RetryBanner.IsVisible && session.Notes!.BySentence!.SequenceEqual(notes) &&
+            engine.LastInput == result.Sentences![1] && engine.Explanations == calls+2, "real timer and successful recovery");
+        recovering = session.TranslateAsync([3],DateTime.Now);
+        window.Stop.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        await recovering.WaitAsync(TimeSpan.FromSeconds(1));
+        Assert(!window.RetryBanner.IsVisible && session.LessonError!.Contains("取消") &&
+            engine.Explanations == calls+3 && window.Retry.IsVisible, "cancel retry via button");
+        Console.WriteLine("PASS desktop retry banner, delay, missing-only recovery and cancel button");
+    }
+
+    private static void CheckParagraphView(string dir)
+    {
+        var result = ModelOutput.ParseTranslation(PairsJson);
+        var notes = ModelOutput.ParseLesson(NotesJson, result);
+        var pending = new TaskCompletionSource<Lesson>();
+        var engine = new FakeEngine { Translate = () => Task.FromResult(result), Explain = () => pending.Task };
+        var pause = new TaskCompletionSource();
+        var s = new ReadingSession(engine, (_, _) => pause.Task);
+        var w = new MainWindow(s);
+        void Save(string file, int width, int height) =>
+            File.WriteAllBytes(Path.Combine(dir, file+".png"), Render((FrameworkElement)w.Content, width, height));
+        LessonView Row(int index) => (LessonView)((Border)w.SentenceRows.Children[index]).Child;
+        w.FixArea.IsChecked = true;
+        w.SetRegion(new Region(100,100,780,160));
+        s.TranslateAsync([1],DateTime.Now).GetAwaiter().GetResult();
+        void CheckQuickRows()
+        {
+            Assert(w.ParagraphPane.Visibility == Visibility.Visible && w.SentenceRows.Children.Count == 3 &&
+                w.Chinese.Visibility == Visibility.Collapsed && w.ParagraphTools.Visibility == Visibility.Collapsed &&
+                w.NotesPane.Visibility == Visibility.Collapsed, "one quick paragraph, no study tools");
+            for (int i = 0; i < 3; i++)
+            {
+                var pair = result.Sentences![i];
+                var row = Row(i);
+                Assert(row.Original.Inlines.FirstInline is System.Windows.Documents.Run source && source.Text == pair.Source &&
+                    row.SentenceZh.Text == pair.Zh &&
+                    row.NumberLabel.Text == (i+1).ToString("D2") && row.SentenceToggle.Visibility == Visibility.Collapsed &&
+                    row.Details.Visibility == Visibility.Collapsed, $"quick row {i}, {row.Original.Inlines.Count} inlines, {row.NumberLabel.Text}, {row.SentenceZh.Text}, {row.SentenceToggle.Visibility}, {row.Details.Visibility}");
+            }
+        }
+        CheckQuickRows();
+        Assert(w.Chinese.Text == result.Zh && engine.Requests == 1 && engine.Explanations == 0, "quick only");
+        Save("paragraph-quick",456,630);
+        w.FixArea.IsChecked = false;
+        CheckQuickRows();
+        Save("free-quick",462,645);
+        w.FixArea.IsChecked = true;
+        Save("paragraph-quick-narrow",340,570);
+        w.Study.IsChecked = true;
+        Assert(w.SentenceRows.Children.Count == 3 && w.Chinese.Visibility == Visibility.Collapsed &&
+            w.NotesPane.Visibility == Visibility.Collapsed, "no duplicated full text");
+        for (int i = 0; i < 3; i++)
+            Assert(Row(i).Details.Visibility == Visibility.Collapsed && Row(i).SentenceZh.Text == result.Sentences![i].Zh,
+                "collapsed pairs during generation");
+        Row(1).SentenceToggle.IsChecked = true;
+        w.Quick.IsChecked = true;
+        CheckQuickRows();
+        pending.SetResult(notes);
+        CheckQuickRows();
+        w.Study.IsChecked = true;
+        Assert(w.ParagraphTools.Visibility == Visibility.Visible && w.ParagraphReadings.IsChecked == true &&
+            Row(1).SentenceToggle.Visibility == Visibility.Visible && Row(1).ShowReadings.IsChecked == true,
+            "study controls and reading preference restored");
+        Assert(Row(1).GrammarRows.Children.Count > 0 && Row(1).Details.Visibility == Visibility.Visible &&
+            Row(0).Details.Visibility == Visibility.Collapsed, "keep expansion and render background response");
+        Row(1).SentenceToggle.IsChecked = false;
+        Save("paragraph",468,642);
+        Row(1).SentenceToggle.IsChecked = true;
+        Assert(w.Commit(new Preferences { Theme="dark", TextSize=20, Study=true, HasBasics=true }, null, false) == null,
+            "theme and level");
+        Assert(Row(1).BasicGrammarExpander.Visibility == Visibility.Visible && !Row(1).BasicGrammarExpander.IsExpanded &&
+            Row(1).Details.Visibility == Visibility.Visible, "nested disclosure");
+        Save("paragraph-open",470,940);
+        Assert(Row(1).Details.ActualHeight > 80, "expanded analysis takes layout space");
+        Save("paragraph-narrow",340,570);
+        w.Quick.IsChecked = true;
+        CheckQuickRows();
+        w.Study.IsChecked = true;
+        Assert(Row(1).Details.Visibility == Visibility.Visible && engine.Explanations == 1, "restore cached open sentence");
+        w.ParagraphReadings.IsChecked = false;
+        w.ParagraphReadings.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Row(0).SentenceToggle.IsChecked = true;
+        Assert(Row(1).ShowReadings.IsChecked == false && Row(0).ShowReadings.IsChecked == false &&
+            Row(0).Details.Visibility == Visibility.Visible && Row(1).Details.Visibility == Visibility.Visible &&
+            engine.Explanations == 1 && engine.Requests == 1, "independent local toggles");
+        engine.Translate = () => Task.FromResult(ModelOutput.ParseTranslation(PairsJson));
+        engine.Explain = () => engine.LastInput!.Sentences == null
+            ? throw new TranslationException("讲解格式异常。", LessonRetry.Transient)
+            : Task.FromResult(ModelOutput.ParseLesson(NotesJson.Replace("\"id\":3","\"id\":7"), result));
+        var retry = s.TranslateAsync([2],DateTime.Now);
+        Assert(w.RetryBanner.Visibility == Visibility.Visible && w.RetryProgress.Text.Contains("正在重试第 3 句讲解") &&
+            w.RetryProgress.Text.Contains("1/3") && w.Stop.Visibility == Visibility.Visible, "visible retry");
+        Save("lesson-retry",456,700);
+        pause.SetResult();
+        retry.GetAwaiter().GetResult();
+        Assert(w.RetryBanner.Visibility == Visibility.Collapsed && w.AlertText.Text.Contains("已重试 3 次") &&
+            w.Retry.Content.Equals("重试缺失句"), "retry limit feedback");
+        Save("lesson-retry-stop",430,685);
+        Assert(Row(0).Details.Visibility == Visibility.Collapsed && Row(2).LoadSentence.Visibility == Visibility.Visible,
+            "fresh result starts folded, missing row offers retry");
+        engine.Explain = () => Task.FromResult(notes.BySentence![2]!);
+        Row(2).SentenceToggle.IsChecked = true;
+        Row(2).LoadSentence.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Assert(Row(2).GrammarRows.Children.Count > 0 && Row(2).SentenceStatus.Visibility == Visibility.Collapsed &&
+            Row(2).Details.Visibility == Visibility.Visible, "retry button");
+        engine.Translate = () => Task.FromResult(Sample);
+        engine.Explain = () => Task.FromResult(Details);
+        s.TranslateAsync([3],DateTime.Now).GetAwaiter().GetResult();
+        Assert(w.SentenceRows.Children.Count == 0 && w.NotesPane.Visibility == Visibility.Visible, "back to single");
+        w.Quick.IsChecked = true;
+        Assert(w.Chinese.Visibility == Visibility.Visible && w.Chinese.Text == Sample.Zh &&
+            w.NotesPane.Visibility == Visibility.Collapsed && w.ParagraphPane.Visibility == Visibility.Collapsed,
+            "single quick translation still Chinese only");
+        w.Close();
+        Console.WriteLine("PASS quick paired original and translation, no lesson request, single sentence and cached toggles");
+        Console.WriteLine("PASS paragraph display, mode switching, independent toggles and manual retry");
+    }
+}

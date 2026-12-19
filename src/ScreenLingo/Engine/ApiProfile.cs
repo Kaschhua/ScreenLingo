@@ -1,0 +1,129 @@
+using System;
+using System.Linq;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json.Serialization;
+
+namespace ScreenLingo.Engine;
+
+internal sealed record ApiProfile(string Provider, string BaseUrl, string Model, string Protocol)
+{
+    public static ApiProfile Default(string provider) => provider switch
+    {
+        "openai" => new(provider, "https://api.openai.com/v1", "gpt-4.1-mini", "responses"),
+        "deepseek" => new(provider, "https://api.deepseek.com", "deepseek-flash", "responses"),
+        "custom" => new(provider, "", "", "chat"),
+        _ => throw new TranslationException("请选择支持的 API 服务。")
+    };
+
+    [JsonIgnore]
+    public string Label => Provider switch
+    {
+        "openai" => "OpenAI",
+        "deepseek" => "DeepSeek",
+        "custom" => "自定义兼容服务",
+        _ => "未知服务"
+    };
+
+    [JsonIgnore]
+    public Uri Endpoint
+    {
+        get
+        {
+            string address = NormalizeAddress();
+            if (Protocol is not ("responses" or "chat")) throw new TranslationException("请求协议无效。");
+            string path = Protocol == "responses" ? "/responses" : "/chat/completions";
+            return new Uri(address + path, UriKind.Absolute);
+        }
+    }
+
+    [JsonIgnore]
+    public string CredentialTarget
+    {
+        get
+        {
+            // Validate the destination even for built-in providers before selecting a stored key.
+            string address = NormalizeAddress();
+            return Provider switch
+            {
+                "openai" => "ScreenLingo/OpenAI",
+                "deepseek" => "ScreenLingo/DeepSeek",
+                _ => "ScreenLingo/Custom/" + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(address)))
+            };
+        }
+    }
+
+    public ApiProfile Validate()
+    {
+        string address = NormalizeAddress();
+        if (Protocol is not ("chat" or "responses"))
+            throw new TranslationException("请选择 Responses 或 Chat Completions 协议。");
+        string model = Model?.Trim(' ') ?? "";
+        if (!IsValidModel(model))
+            throw new TranslationException("请填写有效的模型名称。请勿在模型栏填写网址或密钥。");
+        return this with { BaseUrl = address, Model = model };
+    }
+
+    public static bool IsValidModel(string model) =>
+        model is { Length: > 0 and <= 256 } && char.IsAsciiLetterOrDigit(model[0]) &&
+        model.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_' or '.' or ':' or '/') &&
+        model.Split('/').All(part => part is not ("" or "." or "..")) &&
+        !model.Split('/', ':', '.').Any(LooksLikeKey);
+
+    private static bool LooksLikeKey(string text) =>
+        text.StartsWith("sk-", StringComparison.OrdinalIgnoreCase) ||
+        text.StartsWith("sk_", StringComparison.OrdinalIgnoreCase) ||
+        text.StartsWith("gsk_", StringComparison.OrdinalIgnoreCase) ||
+        text.StartsWith("AIzaSy", StringComparison.Ordinal);
+
+    private string NormalizeAddress()
+    {
+        var defaults = Default(Provider);
+        string raw = BaseUrl?.Trim(' ') ?? "";
+        const string prefix = "https://";
+        // Inspect the original spelling before Uri can collapse dot segments, normalize
+        // backslashes, unescape text or silently change noncanonical IP notation.
+        if (raw.Length > 2048 || !raw.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) ||
+            raw.Any(c => !char.IsAsciiLetterOrDigit(c) && c is not ('.' or '-' or '_' or '~' or ':' or '/' or '[' or ']')) ||
+            !Uri.TryCreate(raw, UriKind.Absolute, out var uri) || uri.Port == 0 ||
+            uri.HostNameType is not (UriHostNameType.Dns or UriHostNameType.IPv4 or UriHostNameType.IPv6))
+            throw InvalidAddress();
+
+        int slash = raw.IndexOf('/', prefix.Length);
+        string authority = slash < 0 ? raw[prefix.Length..] : raw[prefix.Length..slash];
+        if (!authority.Equals(uri.Authority, StringComparison.OrdinalIgnoreCase) &&
+            !(uri.IsDefaultPort && authority.Equals(uri.Authority + ":443", StringComparison.OrdinalIgnoreCase)))
+            throw InvalidAddress();
+
+        if (uri.HostNameType == UriHostNameType.Dns &&
+            (uri.Host.Length > 253 || uri.Host.Split('.').Any(label =>
+                label.Length is 0 or > 63 || label[0] == '-' || label[^1] == '-' ||
+                label.Any(c => !char.IsAsciiLetterOrDigit(c) && c != '-') || LooksLikeKey(label))))
+            throw InvalidAddress();
+
+        string path = slash < 0 ? "" : raw[slash..].TrimEnd('/');
+        if (path.Length != 0)
+        {
+            foreach (string part in path[1..].Split('/'))
+            {
+                if (part is "" or "." or ".." || part.IndexOfAny([':', '[', ']']) >= 0 ||
+                    part.Split('.').Any(LooksLikeKey) ||
+                    part.ToLowerInvariant() is "key" or "api-key" or "api_key" or "apikey" or "token"
+                        or "access_token" or "access-token" or "bearer" or "secret")
+                    throw InvalidAddress();
+            }
+            string delimited = path + "/";
+            if (delimited.Contains("/responses/", StringComparison.OrdinalIgnoreCase) ||
+                delimited.Contains("/chat/completions/", StringComparison.OrdinalIgnoreCase))
+                throw new TranslationException("基址中请勿填写 /responses 或 /chat/completions，程序会按协议追加。");
+        }
+
+        string canonical = prefix + uri.Authority + path;
+        if (Provider != "custom" && canonical != defaults.BaseUrl)
+            throw new TranslationException($"{Label} 的服务地址固定。如需其他地址，请选择自定义兼容服务。");
+        return canonical;
+    }
+
+    private static TranslationException InvalidAddress() =>
+        new("请填写有效的 HTTPS 服务基址，只包含主机、可选端口和路径。请勿加入密钥、账号、查询参数或片段。");
+}

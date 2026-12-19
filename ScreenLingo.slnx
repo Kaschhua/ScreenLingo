@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="src/ScreenLingo/ScreenLingo.csproj" />
+  <Project Path="tests/ScreenLingo.Checks/ScreenLingo.Checks.csproj" />
+</Solution>

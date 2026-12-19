@@ -1,0 +1,185 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Interop;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
+using ScreenLingo.Capture;
+using ScreenLingo.Desktop;
+using ScreenLingo.Engine;
+
+namespace ScreenLingo.Checks;
+
+internal static partial class Program
+{
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern bool IsWindowVisible(nint hwnd);
+
+    // Exercise the actual picker and capture path. Only the local red test surface is sampled.
+    private static void SelectionDesktop()
+    {
+        var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+        var target = new Window { WindowStyle = WindowStyle.None, ResizeMode = ResizeMode.NoResize,
+            Topmost = true, ShowInTaskbar = false, Width = 320, Height = 220, Background = Brushes.Red,
+            WindowStartupLocation = WindowStartupLocation.CenterScreen };
+        var store = new PreferenceStore(Path.Combine(Directory.CreateDirectory("artifacts/checks").FullName,
+            "selection-test.json"));
+        store.Save(new Preferences { SelectShortcut = "Ctrl+Alt+Shift+F8", TranslateShortcut = "Ctrl+Alt+Shift+F9",
+            Topmost = false });
+        var engine = new FakeEngine();
+        var session = new ReadingSession(engine);
+        var owner = new MainWindow(session, store);
+        Exception? error = null;
+        using var timeout = new Timer(_ => Environment.Exit(2), null, 25000, Timeout.Infinite);
+        target.Loaded += async (_, _) =>
+        {
+            try
+            {
+                owner.Show();
+                var secondary = WindowPlacement.Displays().FirstOrDefault(d => d.Device != WindowPlacement.Capture(target)?.Device);
+                if (secondary.Device != null)
+                    WindowPlacement.Restore(owner, new SavedPlacement(secondary.Device, 30, 40, 425, 595, false));
+                await Task.Delay(300);
+                Assert(owner.FixArea.IsChecked == false && !owner.Notice.IsVisible, "initial free mode and keys");
+                var point = target.PointToScreen(new Point(40,40));
+                const int pick = 0x77, run = 0x78;
+                void Trigger(int key)
+                {
+                    if (key == 0) owner.Go.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    else Assert(PostMessage(new WindowInteropHelper(owner).Handle, 0x0312,
+                        0x5000 + 256 * 7 + key, (key << 16) | 7), "local hotkey message");
+                }
+
+                async Task Select(int width, int height, int key = 0, bool cancel = false)
+                {
+                    var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(50) };
+                    bool opened = false;
+                    timer.Tick += (_, _) =>
+                    {
+                        var picker = app.Windows.OfType<RegionPicker>().FirstOrDefault(p =>
+                            p.IsLoaded && p.InputHitTest(p.PointFromScreen(point)) != null);
+                        if (picker == null) return;
+                        timer.Stop();
+                        opened = true;
+                        if (cancel) { picker.Close(); return; }
+                        var end = picker.PointFromScreen(new Point(point.X+width, point.Y+height));
+                        picker.BeginDrag(picker.PointFromScreen(point));
+                        picker.UpdateDrag(end);
+                        picker.CompleteDrag(end);
+                    };
+                    timer.Start();
+                    Trigger(key);
+                    for (int i = 0; !opened && i < 40; i++) await Task.Delay(40);
+                    timer.Stop();
+                    Assert(opened, "expected a new picker for every free selection");
+                }
+                async Task Captured(int count, int width, int height)
+                {
+                    for (int i = 0; engine.Requests < count && i < 50; i++) await Task.Delay(40);
+                    Assert(engine.Requests == count && engine.LastImage != null, "exactly one capture " + count);
+                    using var input = new MemoryStream(engine.LastImage!);
+                    var image = BitmapFrame.Create(input);
+                    Assert(image.PixelWidth == width && image.PixelHeight == height &&
+                        Pixels(engine.LastImage!).All(p => p == 0xff0000), "correct clean region " + count);
+                }
+                // A passive probe must not hide the actual app and change the z-order it is checking.
+                var probe = new Window();
+                async Task Frame(bool visible)
+                {
+                    await Task.Delay(220);
+                    var frames = PresentationSource.CurrentSources.OfType<HwndSource>()
+                        .Where(s => s.RootVisual is DrawingVisual).ToArray();
+                    Assert(frames.Any(x => IsWindowVisible(x.Handle)) == visible, "frame window visibility");
+                    var around = new Region((int)point.X-18, (int)point.Y-18, 136, 116);
+                    var pixels = Pixels(await ScreenCapture.GrabAsync(probe, around, CancellationToken.None));
+                    int painted = pixels.Count(p => p != 0xff0000);
+                    Assert((painted > 0) == visible, $"frame pixels after request {engine.Requests}, expected visible={visible}, count={painted}");
+                }
+
+                await Select(62,42);
+                await Captured(1,62,42);
+                await Select(78,54,run);
+                await Captured(2,78,54);
+                await Select(0,0,cancel:true);
+                Assert(engine.Requests == 2 && session.Result == Sample && !owner.ToggleFrame.IsVisible &&
+                    owner.GoLabel.Text == "框选并翻译", "cancel free selection keeps result");
+                await Frame(false);
+                Console.WriteLine("PASS free button and translation hotkey select afresh, cancellation and no border");
+
+                var toggle = (System.Windows.Automation.Provider.IToggleProvider)
+                    System.Windows.Automation.Peers.UIElementAutomationPeer.CreatePeerForElement(owner.FixArea)!;
+                toggle.Toggle();
+                Assert(owner.FixArea.IsChecked == true && owner.GoLabel.Text == "选择固定区域", "no adoption of free coordinates");
+                await Select(100,80,pick);
+                Assert(engine.Requests == 2 && owner.AreaText.Text.Contains("100 × 80"), "fixed pick only");
+                await Frame(true);
+                Trigger(0);
+                await Captured(3,100,80);
+                await Task.Delay(370);
+                Trigger(run);
+                await Captured(4,100,80);
+                await Frame(true);
+                toggle.Toggle();
+                Assert(!owner.AreaDetails.IsVisible && owner.GoLabel.Text == "框选并翻译", "switch hides fixed tools");
+                await Frame(false);
+                await Select(45,36,pick);
+                await Captured(5,45,36);
+                await Frame(false);
+                toggle.Toggle();
+                Assert(owner.AreaDetails.IsVisible && owner.GoLabel.Text == "翻译固定区域", "switch restores fixed tools");
+                await Frame(true);
+                Trigger(0);
+                await Captured(6,100,80);
+                Assert(owner.AreaText.Text.Contains("100 × 80"), "free selection leaves fixed coordinates intact");
+                owner.ToggleFrame.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                owner.FixArea.IsChecked = false;
+                owner.FixArea.IsChecked = true;
+                await Frame(false);
+                Assert(owner.ToggleFrame.Content.Equals("显示边框"), "keep manual hide across modes");
+                Console.WriteLine("PASS fixed reuse, temporary selections, restore original frame and manual hide");
+                if (WindowPlacement.Capture(target) is { } sameDisplay)
+                {
+                    WindowPlacement.Restore(owner, sameDisplay with { Width = 425, Height = 595 });
+                    await Task.Delay(400);
+                    await Select(100,80,pick);
+                    await Frame(true);
+                    Trigger(0);
+                    await Captured(7,100,80);
+                    await Frame(true);
+                    Console.WriteLine("PASS same-screen frame before and after capture");
+                    var settings = store.Load(out _) with { FixedSelection = true };
+                    foreach (var style in new[] { "focus", "bookmark", "badge", "star" })
+                    {
+                        Assert(owner.Commit(settings with { FrameStyle = style }, null, false) == null, "change frame style");
+                        await Frame(true);
+                        toggle.Toggle();
+                        await Frame(false);
+                        toggle.Toggle();
+                        await Frame(true);
+                    }
+                    Assert(engine.Requests == 7, "toggling a frame never translates");
+                    Console.WriteLine("PASS switch hides and restores all four frame styles without new requests");
+                }
+                probe.Close();
+                owner.Close();
+                var restored = new MainWindow(new ReadingSession(new FakeEngine()), store);
+                restored.Show();
+                Assert(restored.FixArea.IsChecked == true && !restored.ToggleFrame.IsVisible &&
+                    restored.GoLabel.Text == "选择固定区域", "restart keeps mode only");
+                restored.FixArea.IsChecked = false;
+                restored.Close();
+                Assert(!store.Load(out _).FixedSelection, "free preference persisted");
+                Console.WriteLine("PASS remember selection mode without screen coordinates");
+            }
+            catch (Exception ex) { error = ex; }
+            finally { app.Shutdown(); }
+        };
+        app.Run(target);
+        if (error != null) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(error).Throw();
+    }
+}

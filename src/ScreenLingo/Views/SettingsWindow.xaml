@@ -1,0 +1,242 @@
+<Window x:Class="ScreenLingo.Views.SettingsWindow" x:ClassModifier="internal"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:views="clr-namespace:ScreenLingo.Views"
+        Title="译读设置" Width="540" Height="734" MinWidth="418" MinHeight="410"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False"
+        FontFamily="Segoe UI, Microsoft YaHei UI" FontSize="14"
+        Background="{DynamicResource Canvas}" Foreground="{DynamicResource Ink}"
+        UseLayoutRounding="True" TextOptions.TextFormattingMode="Display">
+    <Window.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries><ResourceDictionary Source="Styles.xaml"/></ResourceDictionary.MergedDictionaries>
+            <Style TargetType="TextBox" BasedOn="{StaticResource Entry}">
+                <Setter Property="CaretBrush" Value="{DynamicResource Ink}"/>
+                <Setter Property="SelectionBrush" Value="{DynamicResource Accent}"/>
+            </Style>
+            <Style TargetType="CheckBox">
+                <Setter Property="VerticalContentAlignment" Value="Center"/>
+                <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
+            </Style>
+            <Style x:Key="FrameChoice" TargetType="RadioButton">
+                <Setter Property="GroupName" Value="frame"/>
+                <Setter Property="Cursor" Value="Hand"/>
+                <Setter Property="Margin" Value="4"/>
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="RadioButton">
+                            <Border x:Name="Option" Background="{DynamicResource Canvas}" BorderBrush="{DynamicResource Line}"
+                                    BorderThickness="1" CornerRadius="9" Padding="4">
+                                <StackPanel>
+                                    <views:FramePreview Height="82" Kind="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}" Night="{DynamicResource FrameNight}"/>
+                                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,5,0,1">
+                                        <Grid Height="13" Width="13" Margin="0,0,7,0">
+                                            <Ellipse Stroke="{DynamicResource Muted}"/>
+                                            <Ellipse x:Name="Mark" Fill="{DynamicResource Accent}" Margin="3" Visibility="Hidden"/>
+                                        </Grid>
+                                        <TextBlock x:Name="NameText" Text="{TemplateBinding Content}" FontSize="13" Foreground="{DynamicResource Ink}"/>
+                                    </StackPanel>
+                                </StackPanel>
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter TargetName="Option" Property="Background" Value="{DynamicResource Field}"/>
+                                </Trigger>
+                                <Trigger Property="IsChecked" Value="True">
+                                    <Setter TargetName="Option" Property="BorderBrush" Value="{DynamicResource Accent}"/>
+                                    <Setter TargetName="Option" Property="Background" Value="{DynamicResource Soft}"/>
+                                    <Setter TargetName="NameText" Property="Foreground" Value="{DynamicResource Accent}"/>
+                                    <Setter TargetName="NameText" Property="FontWeight" Value="SemiBold"/>
+                                    <Setter TargetName="Mark" Property="Visibility" Value="Visible"/>
+                                </Trigger>
+                                <Trigger Property="IsKeyboardFocused" Value="True">
+                                    <Setter TargetName="Option" Property="BorderBrush" Value="{DynamicResource Ink}"/>
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+            <Style x:Key="LearningChoice" TargetType="RadioButton">
+                <Setter Property="GroupName" Value="level"/>
+                <Setter Property="Cursor" Value="Hand"/>
+                <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="RadioButton">
+                            <Border x:Name="Card" Background="Transparent" BorderBrush="{DynamicResource Line}"
+                                    BorderThickness="1" CornerRadius="9" Padding="14,13">
+                                <DockPanel>
+                                    <Grid Width="16" Height="16" VerticalAlignment="Top" Margin="0,2,11,0">
+                                        <Ellipse x:Name="Ring" Stroke="{DynamicResource Muted}" StrokeThickness="1.5"/>
+                                        <Ellipse x:Name="Dot" Margin="4" Fill="{DynamicResource Accent}" Visibility="Hidden"/>
+                                    </Grid>
+                                    <ContentPresenter/>
+                                </DockPanel>
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter TargetName="Card" Property="Background" Value="{DynamicResource Soft}"/>
+                                </Trigger>
+                                <Trigger Property="IsChecked" Value="True">
+                                    <Setter TargetName="Card" Property="BorderBrush" Value="{DynamicResource Accent}"/>
+                                    <Setter TargetName="Ring" Property="Stroke" Value="{DynamicResource Accent}"/>
+                                    <Setter TargetName="Dot" Property="Visibility" Value="Visible"/>
+                                </Trigger>
+                                <Trigger Property="IsKeyboardFocused" Value="True">
+                                    <Setter TargetName="Card" Property="BorderBrush" Value="{DynamicResource Ink}"/>
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+        </ResourceDictionary>
+    </Window.Resources>
+    <Grid Background="{DynamicResource Canvas}">
+        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+        <Border Margin="20,19,20,4" Style="{StaticResource Segmented}">
+            <UniformGrid Columns="4">
+                <RadioButton x:Name="ServiceTab" Content="翻译服务" Style="{StaticResource Tab}" GroupName="pages" Checked="PageChanged"/>
+                <RadioButton x:Name="LearningTab" Content="学习偏好" Style="{StaticResource Tab}" GroupName="pages" Checked="PageChanged"/>
+                <RadioButton x:Name="KeysTab" Content="快捷键" Style="{StaticResource Tab}" GroupName="pages" Checked="PageChanged"/>
+                <RadioButton x:Name="ViewTab" Content="外观" Style="{StaticResource Tab}" GroupName="pages" Checked="PageChanged"/>
+            </UniformGrid>
+        </Border>
+        <ScrollViewer x:Name="Body" Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <Grid Margin="22,0,22,15">
+                <StackPanel x:Name="ServicePage">
+                    <StackPanel x:Name="ServiceFields">
+                        <TextBlock Text="翻译引擎" Style="{StaticResource Caption}"/>
+                        <Border Style="{StaticResource Segmented}">
+                            <UniformGrid Columns="4">
+                                <RadioButton x:Name="Cli" GroupName="engine" Style="{StaticResource Tab}" Content="Codex CLI" Checked="ServiceChanged"/>
+                                <RadioButton x:Name="DeepSeek" GroupName="engine" Style="{StaticResource Tab}" Content="DeepSeek" Checked="ServiceChanged"/>
+                                <RadioButton x:Name="OpenAI" GroupName="engine" Style="{StaticResource Tab}" Content="OpenAI" Checked="ServiceChanged"/>
+                                <RadioButton x:Name="Custom" GroupName="engine" Style="{StaticResource Tab}" Content="自定义" Checked="ServiceChanged"/>
+                            </UniformGrid>
+                        </Border>
+                        <StackPanel x:Name="CliFields" Margin="0,10,0,0">
+                            <TextBlock Style="{StaticResource Note}" Text="使用本机已登录的 Codex 发送选区图片和讲解文本，消耗账户额度。"/>
+                            <Border Margin="0,12,0,0" Background="{DynamicResource Footer}" Padding="12" CornerRadius="7">
+                                <StackPanel>
+                                    <TextBlock x:Name="CliPath" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                                    <TextBlock x:Name="CliLocation" Style="{StaticResource Note}" Margin="0,3,0,0" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"/>
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+                        <StackPanel x:Name="ApiFields" Visibility="Collapsed">
+                            <TextBlock Style="{StaticResource Caption}" Text="服务基址  ·  Base URL" Margin="0,12,0,5"/>
+                            <TextBox x:Name="BaseAddress" MaxLength="2048" AutomationProperties.Name="Base URL" TextChanged="AddressChanged"/>
+                            <TextBlock x:Name="CustomHint" Style="{StaticResource Note}" Margin="0,4,0,0" Text="请填写可信的 HTTPS 地址，按需保留 /v1。程序会自动追加协议路径。"/>
+                            <TextBlock Style="{StaticResource Caption}" Text="请求协议" Margin="0,10,0,5"/>
+                            <Border Style="{StaticResource Segmented}">
+                                <UniformGrid Columns="2">
+                                    <RadioButton x:Name="Responses" GroupName="protocol" Style="{StaticResource Tab}" Content="Responses" Checked="ProtocolChanged"/>
+                                    <RadioButton x:Name="Chat" GroupName="protocol" Style="{StaticResource Tab}" Content="Chat Completions" Checked="ProtocolChanged"/>
+                                </UniformGrid>
+                            </Border>
+                            <TextBlock x:Name="EndpointText" Style="{StaticResource Note}" Margin="0,5,0,0" TextWrapping="Wrap"/>
+                            <DockPanel Margin="0,10,0,5">
+                                <Button x:Name="ResetModel" DockPanel.Dock="Right" Style="{StaticResource Flat}" FontSize="12" Padding="5,1" Foreground="{DynamicResource Accent}" Content="恢复默认模型" Click="UseDefaultModel"/>
+                                <TextBlock Style="{StaticResource Caption}" Text="模型名称" Margin="0" VerticalAlignment="Center"/>
+                            </DockPanel>
+                            <TextBox x:Name="Model" MaxLength="256" AutomationProperties.Name="模型名称" TextChanged="ResetTest"/>
+                            <TextBlock Style="{StaticResource Caption}" Text="API 密钥" Margin="0,10,0,5"/>
+                            <PasswordBox x:Name="Secret" Style="{StaticResource Entry}" MaxLength="1280" PasswordChanged="ResetTest"
+                                         CaretBrush="{DynamicResource Ink}" AutomationProperties.Name="API 密钥"/>
+                            <TextBlock x:Name="KeyHint" Style="{StaticResource Note}" Margin="0,5,0,0"/>
+                            <CheckBox x:Name="Forget" Margin="0,6,0,0" Content="保存时删除此地址的密钥并切回 CLI" Visibility="Collapsed" Checked="ForgetChanged" Unchecked="ForgetChanged"/>
+                        </StackPanel>
+                        <TextBlock Style="{StaticResource Caption}" Text="原文语言"/>
+                        <Border Style="{StaticResource Segmented}">
+                            <UniformGrid Columns="3">
+                                <RadioButton x:Name="AutoLang" GroupName="source" Style="{StaticResource Tab}" Content="自动识别" Checked="ResetTest"/>
+                                <RadioButton x:Name="Japanese" GroupName="source" Style="{StaticResource Tab}" Content="日语" Checked="ResetTest"/>
+                                <RadioButton x:Name="English" GroupName="source" Style="{StaticResource Tab}" Content="英语" Checked="ResetTest"/>
+                            </UniformGrid>
+                        </Border>
+                        <TextBlock Style="{StaticResource Note}" Margin="0,10,0,0" Text="测试连接仅发送内置样例图，可能消耗额度。"/>
+                    </StackPanel>
+                </StackPanel>
+                <StackPanel x:Name="LearningPage" Visibility="Collapsed">
+                    <TextBlock Text="学习基础" Style="{StaticResource Caption}"/>
+                    <TextBlock Style="{StaticResource Note}" Text="两个档位都会为每条语法提供例句和中文翻译。"/>
+                    <RadioButton x:Name="Beginner" Style="{StaticResource LearningChoice}" Margin="0,14,0,0"
+                                 AutomationProperties.Name="小白" AutomationProperties.HelpText="{Binding Text, ElementName=BeginnerNote}">
+                        <StackPanel>
+                            <TextBlock Text="小白" FontWeight="SemiBold"/>
+                            <TextBlock x:Name="BeginnerNote" Style="{StaticResource Note}" Margin="0,4,0,0"
+                                       Text="展开全部语法和词汇，从基础用法开始看。"/>
+                        </StackPanel>
+                    </RadioButton>
+                    <RadioButton x:Name="HasBasics" Style="{StaticResource LearningChoice}" Margin="0,10,0,0"
+                                 AutomationProperties.Name="具有一定基础" AutomationProperties.HelpText="{Binding Text, ElementName=BasicsNote}">
+                        <StackPanel>
+                            <TextBlock Text="具有一定基础" FontWeight="SemiBold"/>
+                            <TextBlock x:Name="BasicsNote" Style="{StaticResource Note}" Margin="0,4,0,0"
+                                       Text="只折叠明显基础且没有特殊用法的语法和词汇，随时可以展开。模型拿不准的内容会直接显示。"/>
+                        </StackPanel>
+                    </RadioButton>
+                    <TextBlock Text="保存后" Style="{StaticResource Caption}"/>
+                    <TextBlock Style="{StaticResource Note}" Text="当前讲解会立即调整显示，无需重新请求。下次生成讲解时，模型会参考你选择的水平。"/>
+                </StackPanel>
+                <StackPanel x:Name="KeysPage" Visibility="Collapsed">
+                    <TextBlock Text="全局快捷键" Style="{StaticResource Caption}"/>
+                    <TextBlock Style="{StaticResource Note}" Text="默认两个快捷键都能框选并翻译。打开「固定翻译区域」后，框选和翻译分开操作。打开设置时暂停全局快捷键。"/>
+                    <TextBlock Text="选择区域" Style="{StaticResource Caption}"/>
+                    <TextBox x:Name="SelectKey" MaxLength="36" AutomationProperties.Name="选择区域快捷键" PreviewKeyDown="RecordShortcut"/>
+                    <TextBlock Text="翻译" Style="{StaticResource Caption}"/>
+                    <TextBox x:Name="RunKey" MaxLength="36" AutomationProperties.Name="翻译选区快捷键" PreviewKeyDown="RecordShortcut"/>
+                    <TextBlock Style="{StaticResource Note}" Margin="0,10,0,0"
+                               Text="按下或输入组合键，清空可禁用。至少使用 Ctrl、Alt、Shift 中的两项，再加字母、数字或 F1 至 F11。"/>
+                    <Button Style="{StaticResource Flat}" Background="{DynamicResource Soft}" HorizontalAlignment="Left" Margin="0,12,0,0" Click="Defaults" Content="恢复默认快捷键"/>
+                    <TextBlock Text="仅在译读窗口内" Style="{StaticResource Caption}"/>
+                    <TextBlock Style="{StaticResource Note}" Text="Ctrl + R　重新框选　　Ctrl + Enter　执行主按钮&#10;Esc　取消当前任务或框选"/>
+                </StackPanel>
+                <StackPanel x:Name="ViewPage" Visibility="Collapsed">
+                    <TextBlock Text="主题" Style="{StaticResource Caption}"/>
+                    <Border Style="{StaticResource Segmented}">
+                        <UniformGrid Columns="3">
+                            <RadioButton x:Name="SystemStyle" GroupName="theme" Style="{StaticResource Tab}" Content="跟随系统" Checked="PreviewTheme"/>
+                            <RadioButton x:Name="LightStyle" GroupName="theme" Style="{StaticResource Tab}" Content="浅色" Checked="PreviewTheme"/>
+                            <RadioButton x:Name="DarkStyle" GroupName="theme" Style="{StaticResource Tab}" Content="深色" Checked="PreviewTheme"/>
+                        </UniformGrid>
+                    </Border>
+                    <TextBlock Text="选区样式" Style="{StaticResource Caption}"/>
+                    <UniformGrid x:Name="FrameChoices" Columns="2" Margin="-4,-3,-4,0">
+                        <RadioButton Style="{StaticResource FrameChoice}" Content="星轨" Tag="star"/>
+                        <RadioButton Style="{StaticResource FrameChoice}" Content="取景四角" Tag="focus"/>
+                        <RadioButton Style="{StaticResource FrameChoice}" Content="书签" Tag="bookmark"/>
+                        <RadioButton Style="{StaticResource FrameChoice}" Content="译读徽标" Tag="badge"/>
+                    </UniformGrid>
+                    <TextBlock Style="{StaticResource Note}" Margin="0,4,0,0" Text="配色跟随主题。保存后直接应用到当前选区，无需重新框选。"/>
+                    <DockPanel Margin="0,15,0,8">
+                        <TextBlock DockPanel.Dock="Right" Text="{Binding ElementName=SizeSlider, Path=Value}" Foreground="{DynamicResource Accent}" FontWeight="SemiBold"/>
+                        <TextBlock Text="译文字号" FontWeight="SemiBold" DockPanel.Dock="Left"/>
+                        <TextBlock Style="{StaticResource Note}" Margin="10,0,0,0" Text="原文和讲解随之调整"/>
+                    </DockPanel>
+                    <Slider x:Name="SizeSlider" Minimum="15" Maximum="28" TickFrequency="1" IsSnapToTickEnabled="True"
+                            SmallChange="1" LargeChange="2" AutomationProperties.Name="译文字号"/>
+                    <Border Background="{DynamicResource Footer}" CornerRadius="9" Margin="0,8,0,8" Padding="12">
+                        <TextBlock Text="看起来要下雨了，带把伞去吧。" TextWrapping="Wrap" FontSize="{Binding ElementName=SizeSlider, Path=Value}"/>
+                    </Border>
+                </StackPanel>
+            </Grid>
+        </ScrollViewer>
+        <Border Grid.Row="2" BorderBrush="{DynamicResource Line}" BorderThickness="0,1,0,0" Background="{DynamicResource Footer}" Padding="20,12">
+            <StackPanel>
+                <TextBlock x:Name="TestMessage" Foreground="{DynamicResource Ink}" FontSize="13" TextWrapping="Wrap" MaxHeight="54" TextTrimming="CharacterEllipsis" Visibility="Collapsed" Margin="0,0,0,9"/>
+                <TextBlock x:Name="Status" Foreground="{DynamicResource WarningText}" TextWrapping="Wrap" FontSize="13" Margin="0,0,0,9" Visibility="Collapsed"/>
+                <DockPanel>
+                    <Button x:Name="Test" DockPanel.Dock="Left" Content="测试连接" Style="{StaticResource Flat}" Background="{DynamicResource Soft}" Click="TestService" Padding="12,8"
+                            ToolTip="只发送内置样例图，不会截取桌面。可能消耗服务额度。"/>
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" HorizontalAlignment="Right">
+                        <Button Style="{StaticResource Flat}" Content="取消" Margin="0,0,10,0" IsCancel="True"/>
+                        <Button x:Name="Save" Style="{StaticResource Action}" Content="保存设置" Click="SaveSettings"/>
+                    </StackPanel>
+                </DockPanel>
+            </StackPanel>
+        </Border>
+    </Grid>
+</Window>
