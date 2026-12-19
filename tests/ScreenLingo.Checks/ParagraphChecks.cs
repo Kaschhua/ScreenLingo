@@ -116,7 +116,7 @@ internal static partial class Program
                     "fresh desktop quick paragraph");
                 engine.Explain = () => Task.FromResult(ModelOutput.ParseLesson(NotesJson, session.Result!));
                 window.Study.IsChecked = true;
-                Assert(window.Commit(new Preferences { FloatingCards=true, Study=true }, null, false) == null &&
+                Assert(window.Commit(new Preferences { Theme="glass", Study=true }, null, false) == null &&
                     window.FloatingStatus.Child == window.ReadingActions, "switch styles on live result");
                 await CheckParagraphDesktop(window, session, engine);
             }
@@ -272,7 +272,7 @@ internal static partial class Program
         Assert(w.Commit(new Preferences { Theme="light", Study=true, FixedSelection=true }, null, false) == null, "light theme");
         Row(0).SentenceToggle.IsChecked = true;
         Save("dusk-reading",446,770);
-        var floating = new Preferences { Theme="light", Study=true, FixedSelection=true, FloatingCards=true };
+        var floating = new Preferences { Theme="glass", Study=true, FixedSelection=true };
         Assert(w.Commit(floating, null, false) == null, "switch to floating cards");
         Save("floating-reading",410,793);
         Assert(w.Shell.Background is SolidColorBrush { Color.A: 0 } && w.FloatingStatus.Child == w.ReadingActions &&
@@ -280,8 +280,23 @@ internal static partial class Program
         Assert(w.SingleCard.Background is DrawingBrush && Row(0).Details.Visibility == Visibility.Visible &&
             engine.Requests == 1 && engine.Explanations == 1, "preserve lesson and do not send more requests");
         PreviewFloatingCards(w,dir);
-        Assert(w.Commit(floating with { Theme="dark", MistTransparency=85 },null,false)==null, "dark cards");
-        Save("floating-dark",345,792);
+        var originalRow = Row(0);
+        double height = w.Scroll.ActualHeight;
+        w.Compact.IsChecked = true;
+        Save("compact-glass",410,793);
+        Assert(w.Scroll.ActualHeight > height + 80 && w.BrandRow.Visibility == Visibility.Collapsed &&
+            w.FooterCard.Visibility == Visibility.Collapsed && w.CompactSlot.Child == w.ReaderButtons &&
+            Row(0) == originalRow && Row(0).Details.Visibility == Visibility.Visible, "compact gains space without replacing sentence");
+        Assert(w.Commit(floating with { Theme="light" },null,false)==null, "light compact");
+        Save("compact-reading",446,770);
+        Assert(w.Compact.IsChecked == true && w.Landscape.Visibility == Visibility.Collapsed &&
+            w.ResultTools.Child == w.ReadingActions, "compact independent of glass");
+        w.Compact.IsChecked = false;
+        Assert(w.BrandSlot.Child == w.ReaderButtons && w.Landscape.Visibility == Visibility.Visible &&
+            w.FooterCard.Visibility == Visibility.Visible && Row(0).Details.Visibility == Visibility.Visible &&
+            engine.Requests == 1 && engine.Explanations == 1, "restore full view without translation");
+        Assert(w.Commit(floating with { MistTransparency=85 },null,false)==null, "transparent glass");
+        Save("floating-narrow",345,792);
         double Top(FrameworkElement e) => e.TranslatePoint(new Point(),w.ReaderPage).Y;
         Assert(Top(w.Go) >= Top(w.Study) + w.Study.ActualHeight && Top(w.FixArea) < Top(w.Go) &&
             Grid.GetColumn(w.ModePill) == 1 && Top(w.Go) < Top(w.SentenceRows) &&

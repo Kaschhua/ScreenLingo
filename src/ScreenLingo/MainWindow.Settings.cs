@@ -25,6 +25,9 @@ public partial class MainWindow
         _session.HasBasics = _prefs.HasBasics;
         Topmost = _prefs.Topmost;
         LessonContent.ShowReadings.IsChecked = _prefs.ShowReadings;
+        Compact.IsChecked = _prefs.CompactMode;
+        Compact.Checked += CompactChanged;
+        Compact.Unchecked += CompactChanged;
         RefreshStyle();
         FixArea.IsChecked = _prefs.FixedSelection;
         if (_prefs.Study) Study.IsChecked = true;
@@ -33,7 +36,7 @@ public partial class MainWindow
         {
             var handle = new WindowInteropHelper(this).Handle;
             HwndSource.FromHwnd(handle)?.AddHook(OnMessage);
-            Palette.Apply(this, _prefs.Theme);
+            Palette.Apply(this, ActiveTheme);
             ApplyReadingWindow();
             if (_store == null) return;
             _keys = new GlobalHotkeys(handle, PickFromKeyboard, TranslateFromKeyboard);
@@ -62,6 +65,7 @@ public partial class MainWindow
 
     private Preferences CurrentPreferences() => _prefs with
     {
+        CompactMode = IsCompact,
         FixedSelection = IsFixed, Topmost = Topmost, Study = _session.Study, ShowReadings = LessonContent.ShowReadings.IsChecked == true,
         Placement = WindowPlacement.Capture(this) ?? _prefs.Placement
     };
@@ -74,7 +78,7 @@ public partial class MainWindow
 
     private void RefreshStyle()
     {
-        Palette.Apply(this, _prefs.Theme);
+        Palette.Apply(this, ActiveTheme);
         ApplyReadingWindow();
         _frame?.Restyle(_prefs.FrameStyle, (bool)Resources["FrameNight"]);
         Chinese.FontSize = _prefs.TextSize;
@@ -100,7 +104,7 @@ public partial class MainWindow
         _editing = true;
         try
         {
-            var dialog = new SettingsWindow(CurrentPreferences() with { FloatingCards = MistSelected }, Commit) { Owner = this };
+            var dialog = new SettingsWindow(CurrentPreferences() with { Theme = ActiveTheme }, Commit) { Owner = this };
             dialog.ShowDialog();
         }
         finally { _editing = false; }
@@ -111,7 +115,7 @@ public partial class MainWindow
         string? target;
         try
         {
-            next = next.Validate();
+            next = next.Validate() with { CompactMode = IsCompact };
             target = next.Active?.CredentialTarget;
             if (newKey != null && (target == null || forget || !ApiCredential.IsValidKey(newKey)))
                 return "请检查当前服务的 API 密钥。";

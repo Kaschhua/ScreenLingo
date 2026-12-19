@@ -91,11 +91,21 @@ internal static partial class Program
         var store = new PreferenceStore(path);
         var settings = new Preferences { Provider="openai", Theme="dark", FrameStyle="bookmark", TextSize=25,
             Study=true, FixedSelection=true, HasBasics=true, Topmost=false, ShowReadings=false, Language="ja",
-            FoldMasteredWords=true, FoldMasteredGrammar=true,
+            FoldMasteredWords=true, FoldMasteredGrammar=true, CompactMode=true,
             SelectShortcut="Ctrl+Shift+G", TranslateShortcut="Alt+Shift+F4",
             Placement=new SavedPlacement("left", 120, 10, 445, 720, false) };
         store.Save(settings);
         Assert(store.Load(out var warning) == settings && warning == null, "settings round trip");
+        Assert(new Preferences() is { Theme:"light", CompactMode:false }, "default light full layout");
+        File.WriteAllText(path, """{"Theme":"system","FloatingCards":false}""");
+        Assert(store.Load(out warning).Theme is "light" or "dark" && warning == null, "resolve old system theme");
+        File.WriteAllText(path, """{"Theme":"dark","FloatingCards":true,"MistTransparency":83,"MistSoftness":42}""");
+        var glass = store.Load(out warning);
+        Assert(glass is { Theme:"glass", MistTransparency:83, MistSoftness:42, CompactMode:false } && warning == null,
+            "legacy glass takes priority");
+        store.Save(glass with { Theme="light" });
+        Assert(!File.ReadAllText(path).Contains("FloatingCards") && store.Load(out _) == (glass with { Theme="light" }),
+            "legacy flag removed, glass parameters retained");
         File.WriteAllText(path, """{"Provider":"deepseek","Language":"ja","Study":true,"Theme":"light"}""");
         var v11 = store.Load(out warning);
         Assert(!v11.FoldMasteredGrammar && !v11.FoldMasteredWords, "old profiles do not fold mastered items");
@@ -270,7 +280,13 @@ internal static partial class Program
         Save("switch-on",462,570);
         Assert(w.Commit(new Preferences { Theme="light", FixedSelection=true }, null, false) == null, "switch light theme");
         Save("switch-light",460,570);
-        Assert(w.Commit(new Preferences { Theme="system", FixedSelection=true }, null, false) == null, "restore theme");
+        w.Compact.IsChecked = true;
+        Assert(w.Commit(new Preferences { Theme="dark", FixedSelection=true }, null, false) == null, "switch to dark");
+        Save("compact-fixed",374,480);
+        Assert(w.Compact.IsChecked == true && w.GoLabel.Text == "翻译固定区域" && w.AreaDetails.ActualHeight > 0 &&
+            w.SelectionHint.Visibility == Visibility.Collapsed && w.FooterCard.Visibility == Visibility.Visible &&
+            w.CompactSlot.Child == w.ReaderButtons && w.Go.ActualWidth > w.GoLabel.ActualWidth + 32, "compact retains fixed controls");
+        w.Compact.IsChecked = false;
         Save("fixed-narrow",354,480);
         Assert(w.EmptyIcon.Visibility == Visibility.Collapsed && w.GoLabel.ActualWidth > 0 &&
             w.SelectionHint.ActualHeight > 0, "compact window prioritizes help and controls");
@@ -373,12 +389,16 @@ internal static partial class Program
         dialog.LightStyle.IsChecked = true;
         choices[0].IsChecked = true;
         Page("theme");
-        Assert(dialog.DuskStyle.IsChecked == true && dialog.GlassOptions.Visibility == Visibility.Collapsed, "opaque by default");
-        dialog.FloatingStyle.IsChecked = true;
+        Assert(dialog.LightStyle.IsChecked == true && dialog.GlassOptions.Visibility == Visibility.Collapsed, "light hides glass controls");
+        dialog.GlassStyle.IsChecked = true;
+        Assert(dialog.LightStyle.IsChecked == false && dialog.GlassOptions.Visibility == Visibility.Visible, "glass selected");
         byte PreviewAlpha() => ((LinearGradientBrush)dialog.CardPreview.Background).GradientStops[1].Color.A;
         Assert(dialog.Transparency.Value == 72 && dialog.Softness.Value == 80 && PreviewAlpha() is 71,
             "lab soft mist default");
         dialog.Transparency.Value = 75;
+        dialog.DarkStyle.IsChecked = true;
+        Assert(dialog.GlassStyle.IsChecked == false && dialog.GlassOptions.Visibility == Visibility.Collapsed, "dark hides glass controls");
+        dialog.GlassStyle.IsChecked = true;
         dialog.Softness.Value = 0;
         Assert(PreviewAlpha() == 64 && dialog.PreviewBlur.Radius == 0, "unprotected preview");
         dialog.ProtectText.IsChecked = true;
@@ -387,7 +407,7 @@ internal static partial class Program
         Assert(dialog.PreviewBlur.Radius > 0 && PreviewAlpha() == 71,"reset both sliders and contrast");
         Page("glass-settings");
         dialog.Save.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-        Assert(saved is { FloatingCards: true, MistTransparency: 72, MistSoftness:80, MistContrast:false }, "save glass preferences");
+        Assert(saved is { Theme:"glass", MistTransparency: 72, MistSoftness:80, MistContrast:false }, "save glass preferences");
         File.WriteAllBytes(Path.Combine(dir, "frame-small.png"), Render((FrameworkElement)dialog.Content,402,570));
         Assert(SettingsWindow.SampleImage("ja").Length > 300, "sample");
         dialog.Close();

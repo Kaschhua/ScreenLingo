@@ -37,8 +37,8 @@ internal sealed record Preferences
         };
     }
     public string Language { get; init; } = "auto";
-    public string Theme { get; init; } = "system";
-    public bool FloatingCards { get; init; }
+    public string Theme { get; init; } = "light";
+    public bool CompactMode { get; init; }
     // Separate the glass preset from the old flat-opacity settings in M3.6.
     public const int DefaultSoftness = 80, DefaultTransparency = 72;
     public int MistTransparency { get; init; } = DefaultTransparency;
@@ -72,7 +72,7 @@ internal sealed record Preferences
             DeepSeek = DeepSeek.Validate(),
             Custom = Custom?.Validate(),
             Language = Language is "ja" or "en" ? Language : "auto",
-            Theme = Theme is "dark" or "light" ? Theme : "system",
+            Theme = Theme is "dark" or "glass" ? Theme : "light",
             MistTransparency = Math.Clamp(MistTransparency, 0, 100),
             MistSoftness = Math.Clamp(MistSoftness, 0, 100),
             FrameStyle = FrameStyle is "focus" or "bookmark" or "badge" ? FrameStyle : "star",
@@ -112,11 +112,16 @@ internal sealed class PreferenceStore(string path, string? legacyPath = null)
             if (new FileInfo(input).Length > 65536) throw new JsonException();
             var json = File.ReadAllText(input);
             var options = JsonSerializer.Deserialize<Preferences>(json) ?? throw new JsonException();
+            // Import the old independent glass flag before resolving the legacy system theme.
+            using var saved = JsonDocument.Parse(json);
+            var root = saved.RootElement;
+            if (root.ValueKind != JsonValueKind.Object) throw new JsonException();
+            if (root.TryGetProperty("FloatingCards", out var cards) && cards.ValueKind == JsonValueKind.True)
+                options = options with { Theme = "glass" };
+            else if (options.Theme == "system")
+                options = options with { Theme = Palette.LegacySystemTheme() };
             if (migrate)
             {
-                using var legacy = JsonDocument.Parse(json);
-                var root = legacy.RootElement;
-                if (root.ValueKind != JsonValueKind.Object) throw new JsonException();
                 bool api = root.TryGetProperty("UseApi", out var used) && used.ValueKind == JsonValueKind.True;
                 var oldModel = root.TryGetProperty("Model", out var model) && model.ValueKind == JsonValueKind.String
                     ? model.GetString() : null;

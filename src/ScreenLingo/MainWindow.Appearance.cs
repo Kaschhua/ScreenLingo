@@ -13,7 +13,9 @@ public partial class MainWindow
 {
     private GlassLayer? _glass;
     private bool _previewMist;
-    private bool MistSelected => _previewMist || _prefs.FloatingCards;
+    private string ActiveTheme => _previewMist ? "glass" : _prefs.Theme;
+    private bool MistSelected => ActiveTheme == "glass";
+    private bool IsCompact => Compact.IsChecked == true;
     private static readonly DependencyProperty LightPointProperty = DependencyProperty.Register(
         "LightPoint",typeof(Point),typeof(MainWindow),new PropertyMetadata(new Point(.14,0)));
 
@@ -73,7 +75,37 @@ public partial class MainWindow
         return requested;
     }
 
-    // WPF requires a layered window before the HWND is created. Both appearances
+    private void CompactChanged(object sender, RoutedEventArgs e)
+    {
+        ApplyReaderLayout(MistSelected);
+        Refresh();
+    }
+
+    private void ApplyReaderLayout(bool floating)
+    {
+        bool compact = IsCompact;
+        var slot = compact ? CompactSlot : BrandSlot;
+        if (slot.Child == null)
+        {
+            (compact ? BrandSlot : CompactSlot).Child = null;
+            slot.Child = ReaderButtons;
+        }
+        Compact.ToolTip = compact ? "恢复完整界面" : "收起辅助信息，留出更多阅读空间";
+        CompactSlot.Visibility = VisibleIf(compact);
+        BrandRow.Visibility = BookLabel.Visibility = BookBadge.Visibility = VisibleIf(!compact);
+        Landscape.Visibility = VisibleIf(!floating && !compact);
+        EmptyIcon.Visibility = VisibleIf(!compact && Scroll.ActualHeight >= 190);
+        Hint.Visibility = VisibleIf(!compact);
+        ModeRow.Margin = new Thickness(0,0,0,compact ? 6 : 12);
+        Modes.Height = compact ? 34 : 40;
+        Go.Height = compact ? 36 : 44;
+        ToolCard.Padding = compact ? new Thickness(10,5,10,0) :
+            floating ? new Thickness(15,6,15,6) : new Thickness(18,16,18,0);
+        ReadingArea.Margin = floating ? new Thickness(0,compact ? 6 : 10,0,0) :
+            compact ? new Thickness(10,0,10,6) : new Thickness(18,0,18,10);
+    }
+
+    // WPF requires a layered window before the HWND is created. All appearances
     // share it so switching the background never recreates the session or hotkeys.
     private void ApplyReadingWindow()
     {
@@ -100,11 +132,9 @@ public partial class MainWindow
             _previewMist ? "⠿   柔雾 · 本次预览" : "⠿   柔雾 · 玻璃卡片";
         WindowLabel.ToolTip = fallback ? _glass?.Error : null;
         BrandRow.Margin = new Thickness(0,0,0,floating ? 10 : 19);
-        Landscape.Visibility = VisibleIf(!floating);
+        ApplyReaderLayout(floating);
         ToolCard.Background = floating ? controls : null;
         ToolCard.CornerRadius = floating ? new CornerRadius(0,0,16,16) : default;
-        ToolCard.Padding = floating ? new Thickness(15,6,15,6) : new Thickness(18,16,18,0);
-        ReadingArea.Margin = floating ? new Thickness(0,10,0,0) : new Thickness(18,0,18,10);
         WelcomeCard.Background = floating ? controls : null;
         HintCard.Background = floating ? controls : null;
         HintCard.Padding = floating ? new Thickness(12,5,12,5) : default;

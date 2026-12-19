@@ -29,19 +29,19 @@ internal static class Palette
         return brush;
     }
 
-    private static bool SystemDark()
+    internal static string LegacySystemTheme()
     {
         try
         {
             return Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize",
-                "AppsUseLightTheme", 1) is 0;
+                "AppsUseLightTheme", 1) is 0 ? "dark" : "light";
         }
-        catch (Exception) { return false; }
+        catch (Exception) { return "light"; }
     }
 
     public static void Apply(Window window, string mode)
     {
-        bool dark = mode == "dark" || mode == "system" && SystemDark();
+        bool dark = mode == "dark";
         window.Resources["FrameNight"] = dark;
         void Set(string key, string day, string night)
         {

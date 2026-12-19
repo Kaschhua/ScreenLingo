@@ -96,8 +96,7 @@ internal static partial class Program
             dialog.LearningTab.IsChecked = true;
             dialog.HasBasics.IsChecked = true;
             dialog.ViewTab.IsChecked = true;
-            dialog.LightStyle.IsChecked = true;
-            dialog.FloatingStyle.IsChecked = true;
+            dialog.GlassStyle.IsChecked = true;
             dialog.Transparency.Value = 70;
             dialog.Softness.Value = 85;
             dialog.ProtectText.IsChecked = true;
@@ -114,8 +113,8 @@ internal static partial class Program
         owner.Close();
         var saved = store.Load(out var warning);
         Assert(warning == null && saved.Placement != null && saved.FixedSelection && saved.Study && saved.HasBasics && !saved.Topmost
-            && !saved.ShowReadings && saved.Theme == "light" && saved.FrameStyle == "badge"
-            && saved.FloatingCards && saved.MistTransparency == 70 && saved.MistSoftness == 85 && saved.MistContrast, "saved preferences");
+            && !saved.ShowReadings && saved.Theme == "glass" && saved.FrameStyle == "badge"
+            && saved.MistTransparency == 70 && saved.MistSoftness == 85 && saved.MistContrast, "saved preferences");
         var nextEngine = new FakeEngine();
         var nextSession = new ReadingSession(nextEngine);
         var next = new MainWindow(nextSession, store);

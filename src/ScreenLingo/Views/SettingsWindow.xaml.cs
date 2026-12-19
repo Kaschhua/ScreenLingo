@@ -27,7 +27,7 @@ internal partial class SettingsWindow : Window
     private ApiProfile Draft() => new(Provider, BaseAddress.Text, Model.Text,
         Responses.IsChecked == true ? "responses" : "chat");
     private string SourceLanguage => Japanese.IsChecked == true ? "ja" : English.IsChecked == true ? "en" : "auto";
-    private string Theme => LightStyle.IsChecked == true ? "light" : DarkStyle.IsChecked == true ? "dark" : "system";
+    private string Theme => GlassStyle.IsChecked == true ? "glass" : DarkStyle.IsChecked == true ? "dark" : "light";
     private string FrameStyle => (string)FrameChoices.Children.OfType<RadioButton>().Single(b => b.IsChecked == true).Tag;
 
     public SettingsWindow(Preferences current, Func<Preferences, string?, bool, string?> commit,
@@ -58,19 +58,16 @@ internal partial class SettingsWindow : Window
         SelectKey.Text = current.SelectShortcut;
         RunKey.Text = current.TranslateShortcut;
         SizeSlider.Value = current.TextSize;
-        (current.FloatingCards ? FloatingStyle : DuskStyle).IsChecked = true;
         Transparency.Value = current.MistTransparency;
         Softness.Value = current.MistSoftness;
         ProtectText.IsChecked = current.MistContrast;
-        FloatingStyle.Checked += (_, _) => PreviewCards();
-        FloatingStyle.Unchecked += (_, _) => PreviewCards();
         ProtectText.Checked += (_, _) => PreviewCards();
         ProtectText.Unchecked += (_, _) => PreviewCards();
         Transparency.ValueChanged += (_, _) => PreviewCards();
         Softness.ValueChanged += (_, _) => PreviewCards();
         var frames = FrameChoices.Children.OfType<RadioButton>();
         (frames.FirstOrDefault(b => Equals(b.Tag, current.FrameStyle)) ?? frames.First()).IsChecked = true;
-        (current.Theme switch { "light" => LightStyle, "dark" => DarkStyle, _ => SystemStyle }).IsChecked = true;
+        (current.Theme switch { "glass" => GlassStyle, "dark" => DarkStyle, _ => LightStyle }).IsChecked = true;
         SourceInitialized += (_, _) => Palette.Apply(this, Theme);
         Loaded += (_, _) => WindowPlacement.EnsureVisible(this);
         Closed += (_, _) => { _testing?.Cancel(); Secret.Clear(); };
@@ -96,7 +93,7 @@ internal partial class SettingsWindow : Window
 
     private void PreviewCards()
     {
-        GlassOptions.Visibility = FloatingStyle.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+        GlassOptions.Visibility = Theme == "glass" ? Visibility.Visible : Visibility.Collapsed;
         TransparencyValue.Text = $"{Transparency.Value:0}%";
         SoftnessValue.Text = $"{Softness.Value:0}%";
         PreviewBlur.Radius = Softness.Value * .18;
@@ -254,7 +251,7 @@ internal partial class SettingsWindow : Window
         var updated = selected with
         {
             Language = SourceLanguage, Theme = Theme, FrameStyle = FrameStyle,
-            FloatingCards = FloatingStyle.IsChecked == true, MistTransparency = (int)Transparency.Value,
+            MistTransparency = (int)Transparency.Value,
             MistSoftness = (int)Softness.Value, MistContrast = ProtectText.IsChecked == true,
             HasBasics = HasBasics.IsChecked == true,
             FoldMasteredWords = FoldMasteredWords.IsChecked == true,

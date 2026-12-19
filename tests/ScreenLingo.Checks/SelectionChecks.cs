@@ -48,7 +48,7 @@ internal static partial class Program
                 if (secondary.Device != null)
                     WindowPlacement.Restore(owner, new SavedPlacement(secondary.Device, 30, 40, 425, 595, false));
                 await Task.Delay(300);
-                Assert(owner.GlassVisible && !store.Load(out _).FloatingCards, "preview does not overwrite saved style");
+                Assert(owner.GlassVisible && store.Load(out _).Theme != "glass", "preview does not overwrite saved style");
                 Assert(owner.FixArea.IsChecked == false && !owner.Notice.IsVisible, "initial free mode and keys");
                 var point = target.PointToScreen(new Point(40,40));
                 const int pick = 0x77, run = 0x78;
@@ -179,7 +179,8 @@ internal static partial class Program
                 restored.Show();
                 Assert(restored.FixArea.IsChecked == true && !restored.ToggleFrame.IsVisible &&
                     restored.GoLabel.Text == "选择固定区域" && restored.Landscape.Visibility == Visibility.Collapsed &&
-                    store.Load(out _) is { MistTransparency:80, MistSoftness:75 },
+                    restored.Compact.IsChecked == true && restored.CompactSlot.IsVisible &&
+                    store.Load(out _) is { Theme:"glass", CompactMode:true, MistTransparency:80, MistSoftness:75 },
                     "restart keeps mode and appearance only");
                 restored.FixArea.IsChecked = false;
                 restored.Close();
@@ -211,10 +212,14 @@ internal static partial class Program
         await session.TranslateAsync([1],DateTime.Now);
         owner.Study.IsChecked = true;
         await Task.Delay(350);
-        var origin = owner.Scroll.PointToScreen(new Point(0,0));
-        Assert(SetWindowPos(new WindowInteropHelper(target).Handle,0,(int)origin.X-10,(int)origin.Y-10,0,0,0x15),
-            "align stripes without covering the reader");
-        await Task.Delay(200);
+        async Task AlignStripes()
+        {
+            var origin = owner.Scroll.PointToScreen(new Point(0,0));
+            Assert(SetWindowPos(new WindowInteropHelper(target).Handle,0,(int)origin.X-10,(int)origin.Y-10,0,0,0x15),
+                "align stripes without covering the reader");
+            await Task.Delay(200);
+        }
+        await AlignStripes();
         async Task<int> Range(FrameworkElement element, int x, int y, int width, bool exclude=false)
         {
             var pt=element.PointToScreen(new Point(x,y));
@@ -245,6 +250,12 @@ internal static partial class Program
         Assert(!owner.GlassVisible && owner.Library.Close(), "hide material inside the study book");
         await Task.Delay(220);
         Assert(owner.GlassVisible && await Range(first,3,35,10)<35, "restore glass on return");
+        owner.Compact.IsChecked = true;
+        await Task.Delay(250);
+        await AlignStripes();
+        Assert(owner.Settings.IsVisible && owner.OpenBook.IsVisible && !owner.BrandRow.IsVisible &&
+            owner.GlassVisible && await Range(first,3,35,10)<35 && await Range(first,3,35,10,true)>220,
+            "compact glass realigns with reading controls and stays out of capture");
         Console.WriteLine("PASS native blur, clear gaps, pure stripe capture, expand, scroll, collapse and study book");
     }
 
@@ -258,7 +269,8 @@ internal static partial class Program
             var p = owner.PointToScreen(new Point(x,y));
             return (int)SendMessage(hwnd,0x84,0,(nint)(((int)p.Y << 16) | ((int)p.X & 0xffff)));
         }
-        Assert(Hit(80,17) == 2 && Hit(1,60) == 10 && Hit(owner.ActualWidth-25,17) == 1,
+        var toggle = owner.Compact.TranslatePoint(new Point(owner.Compact.ActualWidth/2,12), owner);
+        Assert(Hit(toggle.X,toggle.Y) == 1 && Hit(80,17) == 2 && Hit(1,60) == 10 && Hit(owner.ActualWidth-25,17) == 1,
             "draggable caption, resize border and caption buttons");
         Console.WriteLine("PASS native caption, resize and client hit testing");
         Assert(SetWindowPos(hwnd, -1, (int)top.X, (int)top.Y, 0, 0, 0x11), "align translated panel with marker");
@@ -272,8 +284,7 @@ internal static partial class Program
             {
                 var dialog = Application.Current.Windows.OfType<Views.SettingsWindow>().Single();
                 dialog.ViewTab.IsChecked = true;
-                dialog.LightStyle.IsChecked = true;
-                (floating ? dialog.FloatingStyle : dialog.DuskStyle).IsChecked = true;
+                (floating ? dialog.GlassStyle : dialog.LightStyle).IsChecked = true;
                 dialog.Transparency.Value = 80;
                 dialog.Softness.Value = 75;
                 dialog.Save.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));

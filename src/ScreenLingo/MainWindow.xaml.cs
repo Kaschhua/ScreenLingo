@@ -39,7 +39,7 @@ public partial class MainWindow : Window
         _store = store;
         string? warning = null;
         _prefs = store?.Load(out warning) ?? new Preferences();
-        _previewMist = previewMist && !_prefs.FloatingCards;
+        _previewMist = previewMist && _prefs.Theme != "glass";
         _session = session ?? new ReadingSession(_prefs.Engine());
         InitializeComponent();
         StateChanged += (_, _) => UpdateCaption();
@@ -58,7 +58,7 @@ public partial class MainWindow : Window
             Motion.Reveal(ReaderPage, MistSelected ? 0 : -8, 0);
             OpenBook.Focus();
         };
-        Scroll.SizeChanged += (_, e) => EmptyIcon.Visibility = VisibleIf(e.NewSize.Height >= 190);
+        Scroll.SizeChanged += (_, e) => EmptyIcon.Visibility = VisibleIf(!IsCompact && e.NewSize.Height >= 190);
         _timer.Tick += (_, _) => UpdateTime();
         _session.Changed += Refresh;
         SetupWindow(warning);
@@ -78,7 +78,7 @@ public partial class MainWindow : Window
     {
         const int DisplayChanged = 0x7e;
         const int SettingChanged = 0x1a;
-        if (msg == SettingChanged && (_prefs.Theme == "system" || MistSelected))
+        if (msg == SettingChanged && MistSelected)
             _ = Dispatcher.InvokeAsync(RefreshStyle);
         if (msg == DisplayChanged)
         {
@@ -290,7 +290,8 @@ public partial class MainWindow : Window
         FixArea.IsEnabled = !_capturing;
         var fixedArea = IsFixed ? _area : null;
         AreaDetails.Visibility = VisibleIf(fixedArea.HasValue);
-        SelectionHint.Visibility = VisibleIf(result == null);
+        SelectionHint.Visibility = VisibleIf(!IsCompact && result == null);
+        FooterCard.Visibility = VisibleIf(!IsCompact || result == null);
         SelectionHint.Text = !IsFixed ? "每次翻译都重新框选" :
             fixedArea.HasValue ? "下次翻译会读取相同位置的新内容" : "先框选一次，之后翻译同一位置";
         ToggleFrame.Content = _showFrame ? "隐藏边框" : "显示边框";
@@ -302,9 +303,10 @@ public partial class MainWindow : Window
             busy ? "重新截取并翻译" : "翻译固定区域";
         string key = !IsFixed || _area.HasValue ? ActiveRun : ActivePick;
         GoKey.Text = key;
-        GoKey.Visibility = VisibleIf(key.Length > 0 && !busy);
+        GoKey.Visibility = VisibleIf(!IsCompact && key.Length > 0 && !busy);
         Reselect.ToolTip = ActivePick.Length > 0 ? ActivePick : "Ctrl + R";
         Go.ToolTip = key.Length > 0 ? $"全局快捷键  {key}" : "Ctrl + Enter";
+        if (IsCompact) Go.ToolTip += $"\n{ProviderLabel.Text}\n{Privacy.Text}";
         Stop.Visibility = VisibleIf(busy);
         Progress.Visibility = busy ? Visibility.Visible : Visibility.Hidden;
         Progress.IsIndeterminate = busy;
