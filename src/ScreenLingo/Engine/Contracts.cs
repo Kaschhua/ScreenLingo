@@ -32,7 +32,7 @@ public sealed record Lesson(Segment[] Segments, GrammarPoint[] Grammar, Word[] W
 }
 public sealed record Segment(string Text, string Reading);
 public sealed record GrammarPoint(string Quote, string Pattern, string Note,
-    string Example = "", string ExampleZh = "", string Level = "focus");
+    string Example = "", string ExampleZh = "", string Level = "focus", string Canonical = "");
 public sealed record Word(string Surface, string Lemma, string Reading, string Pos, string Meaning,
     string Level = "focus");
 internal enum LessonRetry { Never, Transient, Truncated }

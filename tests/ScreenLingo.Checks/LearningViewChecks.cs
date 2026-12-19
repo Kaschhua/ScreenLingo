@@ -5,6 +5,10 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using ScreenLingo.Desktop;
 using ScreenLingo.Engine;
+using ScreenLingo.Study;
+using System.IO;
+using System.Threading.Tasks;
+using System.Windows.Threading;
 
 namespace ScreenLingo.Checks;
 
@@ -38,6 +42,34 @@ internal static partial class Program
         Toggle(words);
         Assert(words.IsExpanded && grammar.IsExpanded, "expand both through template");
         save("learning-open", 440, 1190);
+        var temp = Directory.CreateTempSubdirectory("ScreenLingo-");
+        try
+        {
+            panel.Book = new StudyBook(Path.Combine(temp.FullName, "study.db"));
+            panel.Book.Save(Bookmark.For(Sample, Details.Words[1]));
+            var frame = new DispatcherFrame();
+            var test = panel.Dispatcher.InvokeAsync(async () =>
+            {
+                try
+                {
+                    foreach (var rows in new[] { panel.BasicWordRows, panel.GrammarRows })
+                    {
+                        var button = rows.Children.OfType<DockPanel>().First().Children.OfType<Button>().Single();
+                        button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                        for (int i = 0; i < 250 && !Equals(button.Content, "★"); i++) await Task.Delay(20);
+                        Assert(Equals(button.Content, "★") && !button.IsEnabled, "bookmark click");
+                    }
+                }
+                finally { frame.Continue = false; }
+            });
+            Dispatcher.PushFrame(frame);
+            test.Task.Unwrap().GetAwaiter().GetResult();
+            Assert(panel.Book.Lookup([Bookmark.For(Sample, Details.Words[0]), Bookmark.For(Sample, Details.Grammar[0])])
+                .All(x => x == BookmarkState.Saved), "bookmark UI stored correct examples");
+            save("study-book", 440, 1250);
+            Console.WriteLine("PASS grammar and basic word star buttons");
+        }
+        finally { panel.Book = StudyBook.Local; temp.Delete(true); }
         Assert(w.Commit(level with { Theme = "dark", TextSize = 28 }, null, false) == null
             && grammar.IsExpanded && words.IsExpanded, "appearance preserves state");
         save("learning-narrow", 340, 1050);

@@ -68,6 +68,7 @@ internal static partial class Program
         if (args.Length > 1 || args.Length == 1 && args[0] != "--preview")
             throw new ArgumentException("Use no arguments, --live, --lesson-live, --paragraph-live, --connection, --vault, --desktop, --selection-desktop, --paragraph-desktop or --preview.");
         CheckModels();
+        CheckStudyBook();
         CheckParagraph().GetAwaiter().GetResult();
         CheckRetryCancellation().GetAwaiter().GetResult();
         CheckFrameBounds();

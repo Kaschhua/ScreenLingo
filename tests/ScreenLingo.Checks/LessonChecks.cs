@@ -27,13 +27,13 @@ internal static class LessonChecks
                 fields.GetProperty("level").GetProperty("enum").EnumerateArray()
                     .Select(x => x.GetString()).ToHashSet().SetEquals(["basic", "focus"]), "严格等级结构");
             if (name == "grammar")
-                Check(required.Contains("example") && required.Contains("exampleZh"), "例句必填");
+                Check(required.Contains("canonical") && required.Contains("example") && required.Contains("exampleZh"), "语法规范形式与例句");
         }
 
         var translation = new Translation("I can swim.", "我会游泳。", "en");
         var lesson = ModelOutput.ParseLesson("""
             {"segments":[],"grammar":[
-              {"quote":"can swim","pattern":"can + 动词","note":"表示能力。","level":"basic",
+              {"quote":"can swim","pattern":"can + 动词","canonical":"can + V","note":"表示能力。","level":"basic",
                "example":"She can sing.","exampleZh":"她会唱歌。"},
               {"quote":"I","pattern":"主语","note":"指说话人。","example":"I ran.","level":"easy"},
               {"quote":"swim","pattern":"动词原形","note":"接在 can 后。","example":{},"exampleZh":"会跑。","level":[]}
@@ -44,7 +44,8 @@ internal static class LessonChecks
             ]}
             """, translation);
         Check(lesson.Grammar.Length == 3 && lesson.Grammar[0] is
-            { Example: "She can sing.", ExampleZh: "她会唱歌。", Level: "basic" }, "英文例句配对");
+            { Canonical: "can + V", Example: "She can sing.", ExampleZh: "她会唱歌。", Level: "basic" }, "英文例句配对");
+        Check(lesson.Grammar[1].Canonical == "", "旧讲解兼容");
         Check(lesson.Grammar.Skip(1).All(g => g is { Example: "", ExampleZh: "", Level: "focus" }) &&
             lesson.Words.Length == 3 && lesson.Words.All(w => w.Level == "focus"), "异常字段降级");
 

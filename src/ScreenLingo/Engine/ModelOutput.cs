@@ -40,6 +40,8 @@ internal static class ModelOutput
         无需注音的连续文字合并，reading 为空串。无法确认的读音留空。没有日文时 segments 返回空数组。
         grammar 选 1 至 3 个关键语法点。quote 精确摘录原文，pattern 为语法形式，note 用简体中文简短解释
         接续、含义和本句作用。单词、标签等没有语法时用空数组。
+        canonical 为稳定的规范语法结构，不附中文说明，保留关键接续区别，如「～ております」「can + V」。
+        无法可靠归纳时留空，不把不同结构合并。
         每个语法点另给一句自然短例句 example，沿用该点的原语言（日语用日语，英语用英语）和用法，
         换一个场景，尽量用简单常用词，不照抄原句。exampleZh 为这句例句的自然简体中文译文。
         words 精选至多 10 个有学习价值的词或短语。surface 逐字摘录原文实际词形，lemma 为词典形，
@@ -71,7 +73,7 @@ internal static class ModelOutput
         var properties = new Dictionary<string,object>();
         if (numbered) properties["id"] = new { type = "integer" };
         properties["segments"] = new { type = "array", items = Fields("text", "reading") };
-        properties["grammar"] = new { type = "array", items = Fields("quote", "pattern", "note", "example", "exampleZh", "level") };
+        properties["grammar"] = new { type = "array", items = Fields("quote", "pattern", "canonical", "note", "example", "exampleZh", "level") };
         properties["words"] = new { type = "array", items = Fields("surface", "lemma", "reading", "pos", "meaning", "level") };
         return new { type = "object", properties, required = properties.Keys.ToArray(), additionalProperties = false };
     }
@@ -147,7 +149,7 @@ internal static class ModelOutput
     }
 
     private sealed record GrammarResponse(string Quote, string Pattern, string Note,
-        JsonElement Example, JsonElement ExampleZh, JsonElement Level);
+        JsonElement Example, JsonElement ExampleZh, JsonElement Level, JsonElement Canonical);
     private sealed record WordResponse(string Surface, string Lemma, string Reading, string Pos,
         string Meaning, JsonElement Level);
 
@@ -160,7 +162,7 @@ internal static class ModelOutput
     {
         string example = Text(item.Example), zh = Text(item.ExampleZh);
         if (example.Length == 0 || zh.Length == 0) example = zh = "";
-        return new GrammarPoint(item.Quote, item.Pattern, item.Note, example, zh, Level(item.Level));
+        return new GrammarPoint(item.Quote, item.Pattern, item.Note, example, zh, Level(item.Level), Text(item.Canonical));
     }
 
     public static Lesson ParseLesson(string response, Translation translation)

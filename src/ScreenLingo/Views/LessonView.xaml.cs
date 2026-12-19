@@ -7,6 +7,7 @@ using System.Windows.Documents;
 using System.Windows.Markup;
 using System.Windows.Media;
 using ScreenLingo.Engine;
+using ScreenLingo.Study;
 
 namespace ScreenLingo.Views;
 
@@ -24,6 +25,8 @@ public partial class LessonView : UserControl
     public LessonView()
     {
         InitializeComponent();
+        Loaded += (_, _) => { Saved += RefreshRelated; RefreshBookmarks(); };
+        Unloaded += (_, _) => { Saved -= RefreshRelated; _generation++; };
     }
 
     public void SetSize(int size)
@@ -102,6 +105,7 @@ public partial class LessonView : UserControl
         RenderSource();
 
         GrammarRows.Children.Clear();
+        _buttons.Clear();
         WordRows.Children.Clear();
         BasicGrammarRows.Children.Clear();
         BasicWordRows.Children.Clear();
@@ -116,7 +120,7 @@ public partial class LessonView : UserControl
                 bool basic = hasBasics && point.Level == "basic";
                 if (basic) basicGrammar++;
                 var rows = basic ? BasicGrammarRows : GrammarRows;
-                AddRow(rows, heading, point.Note);
+                AddRow(rows, heading, point.Note, Bookmark.For(translation, point));
                 if (!string.IsNullOrWhiteSpace(point.Example) && !string.IsNullOrWhiteSpace(point.ExampleZh))
                     AddExample(rows, point.Example, point.ExampleZh);
             }
@@ -132,9 +136,10 @@ public partial class LessonView : UserControl
                     heading.Inlines.Add(new Run($"　{word.Pos}") { Foreground = Muted });
                 bool basic = hasBasics && word.Level == "basic";
                 if (basic) basicWords++;
-                AddRow(basic ? BasicWordRows : WordRows, heading, word.Meaning);
+                AddRow(basic ? BasicWordRows : WordRows, heading, word.Meaning, Bookmark.For(translation, word));
             }
         }
+        RefreshBookmarks();
         UpdateSection(GrammarSection, GrammarTitle, GrammarRows, BasicGrammarExpander, "基础语法", basicGrammar);
         UpdateSection(WordSection, WordTitle, WordRows, BasicWordExpander, "基础词汇", basicWords);
     }
@@ -218,7 +223,7 @@ public partial class LessonView : UserControl
         return heading;
     }
 
-    private void AddRow(StackPanel rows, TextBlock heading, string detail)
+    private void AddRow(StackPanel rows, TextBlock heading, string detail, Bookmark item)
     {
         if (rows.Children.Count > 0)
             rows.Children.Add(new Border
@@ -227,7 +232,12 @@ public partial class LessonView : UserControl
                 Margin = new Thickness(0, 10, 0, 0)
             });
         heading.Margin = new Thickness(0, 9, 0, 3);
-        rows.Children.Add(heading);
+        var line = new DockPanel();
+        var star = CreateBookmarkButton(item);
+        DockPanel.SetDock(star, Dock.Right);
+        line.Children.Add(star);
+        line.Children.Add(heading);
+        rows.Children.Add(line);
         rows.Children.Add(new TextBlock { Text = detail, TextWrapping = TextWrapping.Wrap });
     }
 }
