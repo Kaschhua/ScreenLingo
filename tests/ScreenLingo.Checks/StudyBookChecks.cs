@@ -28,6 +28,20 @@ internal static partial class Program
             var point = Bookmark.For(a, g);
             var other = Bookmark.For(new Translation("働いております。", "我在工作。", "ja"),
                 g with { Pattern = "Vて＋おります", Quote = "働いております", Note = "动作进行" });
+            var scratch = new StudyBook(Path.Combine(folder.FullName, "undo", "study.db"));
+            Assert(scratch.Count() == 0 && !scratch.Exists, "counter is read-only");
+            var undoWord = scratch.SaveWithUndo(first);
+            Assert(undoWord != null && scratch.Count() == 1 && scratch.SaveWithUndo(first) == null,
+                "duplicate save cannot undo a prior entry");
+            var undoExample = scratch.SaveWithUndo(next);
+            var undoGrammar = scratch.SaveWithUndo(point);
+            Assert(scratch.Count() == 2 && undoExample != null && undoGrammar != null, "count distinct entries");
+            undoExample!();
+            Assert(scratch.Lookup([first,next,point]).SequenceEqual(new[] { BookmarkState.Saved,
+                BookmarkState.OtherExample, BookmarkState.Saved }), "undo preserves the original example");
+            undoWord!();
+            undoGrammar!();
+            Assert(scratch.Count() == 0, "undo new entries");
             Assert(book.Lookup([first, point]).All(x => x == BookmarkState.New) && !book.Exists, "passive view");
             Parallel.Invoke(() => book.Save(first), () => book.Save(first), () => book.Save(point));
             Assert(book.Lookup([first,next,point,other]).SequenceEqual(new[] { BookmarkState.Saved,

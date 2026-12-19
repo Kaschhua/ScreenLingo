@@ -10,6 +10,7 @@ public partial class MainWindow
     private void ClearParagraph()
     {
         SentenceRows.Children.Clear();
+        ParagraphTools.Visibility = Visibility.Collapsed;
         ParagraphPane.Visibility = Visibility.Collapsed;
     }
 
@@ -28,7 +29,7 @@ public partial class MainWindow
         bool hasReadings = false;
         bool longText = result.Source.Length > ReadingSession.LessonLimit;
         ParagraphReadings.IsChecked = LessonContent.ShowReadings.IsChecked;
-        ParagraphHint.Text = longText ? "长段落可展开后按句生成讲解" : "点击句子展开或收起讲解";
+        ParagraphHint.Visibility = VisibleIf(study && longText);
         for (int i = 0; i < pairs.Length; ++i)
         {
             var pair = pairs[i];
@@ -37,15 +38,14 @@ public partial class MainWindow
             bool create = SentenceRows.Children.Count <= i;
             if (create)
             {
-                view = new LessonView();
+                view = new LessonView { Book = LessonContent.Book };
                 view.AsSentence(i+1, pair);
                 int index = i;
                 view.LoadSentence.Click += async (_, _) =>
                 {
                     if (ReferenceEquals(result, _session.Result)) await _session.ExplainSentenceAsync(index);
                 };
-                var row = new Border { BorderThickness = new Thickness(0,1,0,0), Child = view };
-                row.SetResourceReference(Border.BorderBrushProperty, "Line");
+                var row = new Border { Style = (Style)FindResource("ReadingCard"), Child = view };
                 SentenceRows.Children.Add(row);
             }
             else view = (LessonView)((Border)SentenceRows.Children[i]).Child;

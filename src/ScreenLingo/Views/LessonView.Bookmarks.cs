@@ -42,6 +42,7 @@ public partial class LessonView
             _ => ("☆", "收藏到学习本，保存本句、译文和讲解到本机")
         };
         button.Content = label;
+        button.SetResourceReference(ForegroundProperty, state == BookmarkState.Saved ? "Star" : "Accent");
         button.FontSize = label.Length == 1 ? 21 : 13;
         button.ToolTip = hint;
         ToolTipService.SetShowOnDisabled(button, true);
@@ -113,8 +114,12 @@ public partial class LessonView
         button.Content = "…";
         try
         {
-            await Task.Run(() => Book.Save(item));
+            var owner = Window.GetWindow(this) as MainWindow;
+            var book = Book;
+            var undo = await Task.Run(() => book.SaveWithUndo(item));
             SetState(button, item, BookmarkState.Saved);
+            Motion.Pop(button);
+            owner?.BookmarkSaved(item, undo);
             Saved?.Invoke(item);
         }
         catch (Exception ex) when (StorageError(ex)) { Retry(button, ex); }

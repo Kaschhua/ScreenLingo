@@ -7,6 +7,7 @@ using System.Windows.Controls;
 using ScreenLingo.Capture;
 using ScreenLingo.Desktop;
 using ScreenLingo.Engine;
+using ScreenLingo.Study;
 using ScreenLingo.Views;
 
 namespace ScreenLingo.Checks;
@@ -99,6 +100,9 @@ internal static partial class Program
         var engine = new FakeEngine { Translate = () => Task.FromResult(ModelOutput.ParseTranslation(PairsJson)) };
         var session = new ReadingSession(engine);
         var window = new MainWindow(session) { ShowActivated = false, Topmost = false };
+        var folder = Directory.CreateTempSubdirectory("ScreenLingo-reading-");
+        window.LessonContent.Book = new StudyBook(Path.Combine(folder.FullName, "study.db"));
+        window.LessonContent.Book.Save(Bookmark.For(Sample, Details.Words[1]));
         Exception? failure = null;
         window.Loaded += async (_, _) =>
         {
@@ -117,6 +121,7 @@ internal static partial class Program
             finally { app.Shutdown(); }
         };
         app.Run(window);
+        folder.Delete(true);
         if (failure != null) throw failure;
     }
 
@@ -136,6 +141,14 @@ internal static partial class Program
         control.Toggle();
         await Task.Delay(120);
         Assert(view.Details.IsVisible && view.ActualHeight > height + 80, "expanded without resizing");
+        var star = view.GrammarRows.Children.OfType<DockPanel>().First().Children.OfType<Button>().Single();
+        star.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        for (int i = 0; i < 150 && window.BookCount.Text != "2"; ++i) await Task.Delay(20);
+        Assert(window.Receipt.IsVisible && window.BookCount.Text == "2", "receipt and updated counter");
+        window.UndoSave.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        for (int i = 0; i < 150 && (window.BookCount.Text != "1" || !star.IsEnabled); ++i) await Task.Delay(20);
+        Assert(!window.Receipt.IsVisible && window.BookCount.Text == "1" && star.IsEnabled, "undo restores star");
+        Console.WriteLine("PASS desktop bookmark receipt, undo and counter");
         int beforeSwitch = engine.Explanations;
         window.Quick.IsChecked = true;
         await Task.Delay(120);
@@ -226,6 +239,14 @@ internal static partial class Program
             Row(0).Details.Visibility == Visibility.Collapsed, "keep expansion and render background response");
         Row(1).SentenceToggle.IsChecked = false;
         Save("paragraph",468,642);
+        Assert(w.Commit(new Preferences { Theme="light", Study=true, FixedSelection=true }, null, false) == null, "light theme");
+        Row(0).SentenceToggle.IsChecked = true;
+        Save("dusk-reading",446,770);
+        double Top(FrameworkElement e) => e.TranslatePoint(new Point(),w.ReaderPage).Y;
+        Assert(Top(w.Go) >= Top(w.Study) + w.Study.ActualHeight && Top(w.FixArea) < Top(w.Go) &&
+            Grid.GetColumn(w.ModePill) == 1 && Top(w.Go) < Top(w.SentenceRows) &&
+            Top(Row(0).SentenceZh) < Top(Row(0).Original), "mode row, action button and bilingual cards");
+        Row(0).SentenceToggle.IsChecked = false;
         Row(1).SentenceToggle.IsChecked = true;
         Assert(w.Commit(new Preferences { Theme="dark", TextSize=20, Study=true, HasBasics=true }, null, false) == null,
             "theme and level");

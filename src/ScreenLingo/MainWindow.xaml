@@ -18,17 +18,60 @@
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
-        <StackPanel Margin="20,18,20,0">
-            <DockPanel Margin="0,0,0,15">
-                <Button x:Name="Settings" DockPanel.Dock="Right" Click="OpenSettings" Style="{StaticResource Flat}" Background="{DynamicResource Soft}" Content="设置" Margin="14,0,0,0" ToolTip="翻译服务、快捷键和外观"/>
-                <CheckBox DockPanel.Dock="Right" Content="置顶" VerticalAlignment="Center" VerticalContentAlignment="Center"
-                          Foreground="{DynamicResource Muted}" FontSize="13"
-                          IsChecked="{Binding Topmost, RelativeSource={RelativeSource AncestorType=Window}, Mode=TwoWay}"/>
+        <Grid Grid.RowSpan="2" Height="306" VerticalAlignment="Top" IsHitTestVisible="False" ClipToBounds="True">
+            <Rectangle Fill="{DynamicResource Haze}" Opacity="0.34">
+                <Rectangle.OpacityMask>
+                    <RadialGradientBrush Center="0.83,0" GradientOrigin="0.83,0" RadiusX="0.68" RadiusY="1">
+                        <GradientStop Color="Black" Offset="0"/><GradientStop Color="Transparent" Offset="1"/>
+                    </RadialGradientBrush>
+                </Rectangle.OpacityMask>
+            </Rectangle>
+            <Canvas Width="192" Height="79" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,0,78,0" Opacity=".46">
+                <Canvas.OpacityMask>
+                    <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
+                        <GradientStop Color="Black" Offset=".75"/><GradientStop Color="Transparent" Offset="1"/>
+                    </LinearGradientBrush>
+                </Canvas.OpacityMask>
+                <Ellipse Canvas.Left="114" Canvas.Top="7" Width="45" Height="45" Fill="{DynamicResource Accent}" Opacity=".24"/>
+                <Path Data="M0 74 L37 59 61 35 74 41 85 37 120 55 176 25 192 38 V79 H0Z" Fill="{DynamicResource Accent}" Opacity=".14"/>
+                <Path Data="M0 78 L51 54 87 65 148 41 192 59 V79 H0Z" Fill="{DynamicResource Accent}" Opacity=".19"/>
+                <Path Data="M20 79 L76 68 99 71 134 62 146 65 192 51 V79Z" Fill="{DynamicResource Accent}" Opacity=".28"/>
+                <Path Data="M40 32 Q45 29 49 33 Q52 28 58 29 M68 18 Q73 15 77 19 Q80 14 86 15" Stroke="{DynamicResource Accent}" StrokeThickness="1.3"/>
+            </Canvas>
+        </Grid>
+        <StackPanel Margin="18,16,18,0">
+            <DockPanel Margin="0,0,0,19">
+                <Button x:Name="Settings" DockPanel.Dock="Right" Click="OpenSettings" Style="{StaticResource Flat}"
+                        FontFamily="Segoe MDL2 Assets" FontSize="17" Content="&#xE713;" Width="32" Padding="5,5"
+                        Margin="3,0,0,0" ToolTip="设置 · 翻译服务、快捷键和外观" AutomationProperties.Name="设置"/>
+                <ToggleButton DockPanel.Dock="Right" Cursor="Hand" Width="32" Height="32" AutomationProperties.Name="置顶"
+                              IsChecked="{Binding Topmost, RelativeSource={RelativeSource AncestorType=Window}, Mode=TwoWay}">
+                    <ToggleButton.Template>
+                        <ControlTemplate TargetType="ToggleButton">
+                            <Border x:Name="Pin" CornerRadius="9" Background="Transparent">
+                                <TextBlock x:Name="PinIcon" FontFamily="Segoe MDL2 Assets" FontSize="16" Text="&#xE718;"
+                                           HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{DynamicResource Muted}"/>
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsChecked" Value="False"><Setter Property="ToolTip" Value="窗口置顶"/></Trigger>
+                                <Trigger Property="IsChecked" Value="True">
+                                    <Setter Property="ToolTip" Value="取消置顶"/>
+                                    <Setter TargetName="Pin" Property="Background" Value="{DynamicResource Soft}"/>
+                                    <Setter TargetName="PinIcon" Property="Foreground" Value="{DynamicResource Accent}"/>
+                                </Trigger>
+                                <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Pin" Property="Background" Value="{DynamicResource Hover}"/></Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </ToggleButton.Template>
+                </ToggleButton>
                 <Button x:Name="OpenBook" DockPanel.Dock="Right" Style="{StaticResource Flat}" Click="ShowBook"
-                        Margin="4,0,8,0" Padding="7,6" ToolTip="查看收藏的单词和语法" AutomationProperties.Name="学习本">
+                        Margin="2,0,6,0" Padding="5,6" ToolTip="查看收藏的单词和语法" AutomationProperties.Name="学习本">
                     <StackPanel Orientation="Horizontal">
                         <Path Data="M2 2 H14 V17 H2 Z M5 2 V17 M8 6 H11" Stroke="{DynamicResource Accent}" StrokeThickness="1.4" Margin="0,0,5,0"/>
-                        <TextBlock Text="学习本"/>
+                        <TextBlock Text="学习本" VerticalAlignment="Center"/>
+                        <Border Background="{DynamicResource Soft}" MinWidth="19" CornerRadius="10" Margin="4,0,0,0" Padding="4,1">
+                            <TextBlock x:Name="BookCount" Text="0" FontSize="11" TextAlignment="Center"/>
+                        </Border>
                     </StackPanel>
                 </Button>
                 <StackPanel Orientation="Horizontal">
@@ -38,78 +81,54 @@
                               HorizontalAlignment="Center" VerticalAlignment="Center"/>
                     </Border>
                     <TextBlock Text="译读" FontSize="19" Margin="10,0,0,1" FontWeight="SemiBold" VerticalAlignment="Center"/>
-                    <TextBlock x:Name="Languages" Text="自动  →  简体中文" Foreground="{DynamicResource Muted}" FontSize="12" Margin="14,2,0,0" VerticalAlignment="Center"/>
+                    <TextBlock x:Name="Languages" Text="自动  →  简体中文" Foreground="{DynamicResource Muted}" FontSize="12" Margin="9,2,0,0" VerticalAlignment="Center"/>
                 </StackPanel>
             </DockPanel>
-            <Border Style="{StaticResource Segmented}" AutomationProperties.Name="阅读模式">
-                <UniformGrid Columns="2">
-                    <RadioButton x:Name="Quick" Style="{StaticResource Tab}" IsChecked="True" Content="速读" Checked="ModeChanged"/>
-                    <RadioButton x:Name="Study" Style="{StaticResource Tab}" Content="学习" Checked="ModeChanged"/>
-                </UniformGrid>
-            </Border>
-            <ToggleButton x:Name="FixArea" Margin="0,10,0,9" MinHeight="48" Cursor="Hand"
-                          Checked="SelectionModeChanged" Unchecked="SelectionModeChanged"
-                          AutomationProperties.Name="固定翻译区域"
-                          AutomationProperties.HelpText="{Binding Text, ElementName=SelectionHint}">
-                <ToggleButton.Template>
-                    <ControlTemplate TargetType="ToggleButton">
-                        <Border x:Name="Row" Background="Transparent" CornerRadius="8"
-                                BorderThickness="1" BorderBrush="Transparent" Padding="0,3">
-                            <DockPanel>
-                                <Border DockPanel.Dock="Right" x:Name="Track" Width="40" Height="24"
-                                        Background="{DynamicResource Muted}" CornerRadius="12"
-                                        Margin="10,0,0,0" VerticalAlignment="Center" Padding="3">
-                                    <Ellipse x:Name="Thumb" Width="18" Height="18" HorizontalAlignment="Left"
-                                             Fill="{DynamicResource Canvas}"/>
-                                </Border>
-                                <ContentPresenter VerticalAlignment="Center"/>
-                            </DockPanel>
+            <DockPanel Margin="0,0,0,12">
+                <ToggleButton x:Name="FixArea" DockPanel.Dock="Right" Margin="12,0,0,0" Cursor="Hand"
+                              Checked="SelectionModeChanged" Unchecked="SelectionModeChanged"
+                              ToolTip="{Binding Text, ElementName=SelectionHint}"
+                              AutomationProperties.Name="固定翻译区域" AutomationProperties.HelpText="{Binding Text, ElementName=SelectionHint}">
+                    <ToggleButton.Template>
+                        <ControlTemplate TargetType="ToggleButton">
+                            <Border x:Name="Row" Background="Transparent" CornerRadius="8" BorderThickness="1" BorderBrush="Transparent" Padding="3,2">
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <TextBlock Text="固定翻译区域" Foreground="{DynamicResource Muted}" FontSize="13" VerticalAlignment="Center"/>
+                                    <Border x:Name="Track" Width="36" Height="21" CornerRadius="11" Padding="3" Margin="7,0,0,0" Background="{DynamicResource Muted}">
+                                        <Ellipse x:Name="Thumb" Width="15" Height="15" HorizontalAlignment="Left" Fill="{DynamicResource Canvas}">
+                                            <Ellipse.RenderTransform><TranslateTransform/></Ellipse.RenderTransform>
+                                        </Ellipse>
+                                    </Border>
+                                </StackPanel>
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsChecked" Value="True">
+                                    <Setter TargetName="Track" Property="Background" Value="{DynamicResource Primary}"/>
+                                    <Setter TargetName="Thumb" Property="Fill" Value="{DynamicResource OnPrimary}"/>
+                                    <Setter TargetName="Thumb" Property="HorizontalAlignment" Value="Right"/>
+                                </Trigger>
+                                <Trigger Property="IsKeyboardFocused" Value="True">
+                                    <Setter TargetName="Row" Property="BorderBrush" Value="{DynamicResource Accent}"/>
+                                </Trigger>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter TargetName="Row" Property="Background" Value="{DynamicResource Hover}"/>
+                                </Trigger>
+                                <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Row" Property="Opacity" Value="0.5"/></Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </ToggleButton.Template>
+                </ToggleButton>
+                <Border Style="{StaticResource Segmented}" CornerRadius="11" Height="40" AutomationProperties.Name="阅读模式">
+                    <Grid>
+                        <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
+                        <Border x:Name="ModePill" CornerRadius="8" Background="{DynamicResource Surface}" IsHitTestVisible="False">
+                            <Border.RenderTransform><TranslateTransform/></Border.RenderTransform>
+                            <Border.Effect><DropShadowEffect Opacity="0.1" BlurRadius="5" ShadowDepth="1" Direction="270"/></Border.Effect>
                         </Border>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsChecked" Value="True">
-                                <Setter TargetName="Track" Property="Background" Value="{DynamicResource Primary}"/>
-                                <Setter TargetName="Thumb" Property="HorizontalAlignment" Value="Right"/>
-                                <Setter TargetName="Thumb" Property="Fill" Value="{DynamicResource OnPrimary}"/>
-                            </Trigger>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Row" Property="Background" Value="{DynamicResource Hover}"/>
-                            </Trigger>
-                            <Trigger Property="IsKeyboardFocused" Value="True">
-                                <Setter TargetName="Row" Property="BorderBrush" Value="{DynamicResource Accent}"/>
-                            </Trigger>
-                            <Trigger Property="IsEnabled" Value="False">
-                                <Setter TargetName="Row" Property="Opacity" Value="0.5"/>
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </ToggleButton.Template>
-                <DockPanel>
-                    <Border Width="32" Height="32" Margin="0,0,11,0" Background="{DynamicResource Soft}"
-                            CornerRadius="9" VerticalAlignment="Center">
-                        <Path Data="M4,1 H12 M5,1 V6 L2,9 V10 H14 V9 L11,6 V1 M8,10 V15"
-                              RenderTransformOrigin="0.5,0.5" Width="16" Height="16" VerticalAlignment="Center"
-                              Stroke="{DynamicResource Accent}" StrokeThickness="1.6" StrokeLineJoin="Round"
-                              StrokeStartLineCap="Round" StrokeEndLineCap="Round">
-                            <Path.RenderTransform><RotateTransform Angle="42"/></Path.RenderTransform>
-                        </Path>
-                    </Border>
-                    <StackPanel>
-                        <TextBlock Text="固定翻译区域" FontWeight="SemiBold" Foreground="{DynamicResource Ink}"/>
-                        <TextBlock x:Name="SelectionHint" Foreground="{DynamicResource Muted}" FontSize="12"
-                                   Margin="0,2,0,0" TextWrapping="Wrap"/>
-                    </StackPanel>
-                </DockPanel>
-            </ToggleButton>
-            <DockPanel x:Name="AreaDetails" Visibility="Collapsed" Margin="0,0,0,8">
-                <Button x:Name="Reselect" Style="{StaticResource Flat}" DockPanel.Dock="Right" Content="重选"
-                        ToolTip="Ctrl + R" Padding="8,4" Click="Pick"/>
-                <Button x:Name="ToggleFrame" Style="{StaticResource Flat}" DockPanel.Dock="Right"
-                        Content="隐藏边框" Click="ToggleRegionFrame" Padding="8,4" Margin="0,0,3,0"/>
-                <Path Data="M1,5 V1 H5 M10,1 H14 V5 M14,10 V14 H10 M5,14 H1 V10"
-                      Width="16" Height="16" VerticalAlignment="Center" Margin="1,0,6,0"
-                      Stroke="{DynamicResource Muted}" StrokeThickness="1.5" StrokeLineJoin="Round"/>
-                <TextBlock x:Name="AreaText" Foreground="{DynamicResource Muted}" FontSize="12"
-                           VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                        <RadioButton x:Name="Quick" Style="{StaticResource ReadingMode}" IsChecked="True" Content="速读" Checked="ModeChanged"/>
+                        <RadioButton x:Name="Study" Grid.Column="1" Style="{StaticResource ReadingMode}" Content="学习" Checked="ModeChanged"/>
+                    </Grid>
+                </Border>
             </DockPanel>
             <Grid>
                 <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
@@ -124,10 +143,31 @@
                                    FontWeight="Normal" FontFamily="Segoe UI"/>
                     </StackPanel>
                 </Button>
+                <Border x:Name="Shimmer" IsHitTestVisible="False" CornerRadius="10" Visibility="Collapsed">
+                    <Border.Background>
+                        <LinearGradientBrush StartPoint="0,0.5" EndPoint="1,0.15">
+                            <GradientStop Color="#00FFFFFF" Offset="0.25"/>
+                            <GradientStop Color="#44FFFFFF" Offset="0.5"/>
+                            <GradientStop Color="#00FFFFFF" Offset="0.75"/>
+                        </LinearGradientBrush>
+                    </Border.Background>
+                </Border>
                 <Button x:Name="Stop" Grid.Column="1" Style="{StaticResource Flat}" Content="取消" Margin="8,0,0,0"
                         Click="Cancel" Visibility="Collapsed" Background="{DynamicResource Field}"/>
             </Grid>
-            <ProgressBar x:Name="Progress" Height="2" Visibility="Hidden" Margin="0,10,0,0" Foreground="{DynamicResource Accent}" Background="{DynamicResource Soft}" BorderThickness="0"/>
+            <ProgressBar x:Name="Progress" Height="2" Visibility="Hidden" Margin="0,4,0,4" Foreground="{DynamicResource Accent}" Background="{DynamicResource Soft}" BorderThickness="0"/>
+            <TextBlock x:Name="SelectionHint" Foreground="{DynamicResource Muted}" FontSize="12" TextAlignment="Center" TextWrapping="Wrap" Margin="0,0,0,4"/>
+            <DockPanel x:Name="AreaDetails" Visibility="Collapsed" Margin="0,0,0,2">
+                <Button x:Name="Reselect" Style="{StaticResource Flat}" DockPanel.Dock="Right" Content="重选"
+                        ToolTip="Ctrl + R" Padding="8,4" Click="Pick"/>
+                <Button x:Name="ToggleFrame" Style="{StaticResource Flat}" DockPanel.Dock="Right"
+                        Content="隐藏边框" Click="ToggleRegionFrame" Padding="8,4" Margin="0,0,3,0"/>
+                <Path Data="M1,5 V1 H5 M10,1 H14 V5 M14,10 V14 H10 M5,14 H1 V10"
+                      Width="16" Height="16" VerticalAlignment="Center" Margin="1,0,6,0"
+                      Stroke="{DynamicResource Muted}" StrokeThickness="1.5" StrokeLineJoin="Round"/>
+                <TextBlock x:Name="AreaText" Foreground="{DynamicResource Muted}" FontSize="12"
+                           VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+            </DockPanel>
             <TextBlock x:Name="Notice" Visibility="Collapsed" TextWrapping="Wrap" FontSize="12"
                        Foreground="{DynamicResource WarningText}" Margin="0,0,0,5" />
             <Border x:Name="RetryBanner" Background="{DynamicResource Soft}" CornerRadius="7"
@@ -143,7 +183,40 @@
             </Border>
         </StackPanel>
         <ScrollViewer Grid.Row="1" x:Name="Scroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-            <Grid Margin="20,0,20,15">
+            <ScrollViewer.Resources>
+                <Style TargetType="ScrollBar">
+                    <Setter Property="Width" Value="12"/>
+                    <Setter Property="Template">
+                        <Setter.Value>
+                            <ControlTemplate TargetType="ScrollBar">
+                                <Track x:Name="PART_Track" IsDirectionReversed="True" Orientation="Vertical">
+                                    <Track.DecreaseRepeatButton>
+                                        <RepeatButton Command="ScrollBar.PageUpCommand" Opacity="0"/>
+                                    </Track.DecreaseRepeatButton>
+                                    <Track.Thumb>
+                                        <Thumb>
+                                            <Thumb.Template>
+                                                <ControlTemplate TargetType="Thumb">
+                                                    <Border Background="Transparent" Padding="3,2">
+                                                        <Border x:Name="Bar" Background="{DynamicResource Muted}" Opacity=".5" CornerRadius="3"/>
+                                                    </Border>
+                                                    <ControlTemplate.Triggers>
+                                                        <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bar" Property="Opacity" Value="1"/></Trigger>
+                                                    </ControlTemplate.Triggers>
+                                                </ControlTemplate>
+                                            </Thumb.Template>
+                                        </Thumb>
+                                    </Track.Thumb>
+                                    <Track.IncreaseRepeatButton>
+                                        <RepeatButton Command="ScrollBar.PageDownCommand" Opacity="0"/>
+                                    </Track.IncreaseRepeatButton>
+                                </Track>
+                            </ControlTemplate>
+                        </Setter.Value>
+                    </Setter>
+                </Style>
+            </ScrollViewer.Resources>
+            <Grid Margin="18,0,18,10">
                 <StackPanel x:Name="Empty" VerticalAlignment="Center" Margin="0,12">
                     <Border x:Name="EmptyIcon" Background="{DynamicResource Soft}" Width="68" Height="60" CornerRadius="15" Margin="0,0,0,15">
                         <Grid HorizontalAlignment="Center" VerticalAlignment="Center">
@@ -157,37 +230,63 @@
                                FontSize="13" LineHeight="22" Text="在一个屏幕内拖出矩形，松开即翻译。"/>
                 </StackPanel>
                 <StackPanel x:Name="ResultPanel" Visibility="Collapsed">
-                    <DockPanel Margin="0,3,0,7">
+                    <DockPanel Margin="0,0,0,5">
                         <Button x:Name="Copy" DockPanel.Dock="Right" Style="{StaticResource Flat}" Content="复制译文" Click="CopyText"/>
-                        <TextBlock x:Name="Label" FontSize="13" VerticalAlignment="Center" Foreground="{DynamicResource Muted}"/>
-                    </DockPanel>
-                    <TextBlock x:Name="Chinese" TextWrapping="Wrap" FontSize="19" LineHeight="31" />
-                    <StackPanel x:Name="ParagraphPane" Visibility="Collapsed">
-                        <DockPanel x:Name="ParagraphTools" Margin="0,0,0,6">
-                            <CheckBox x:Name="ParagraphReadings" DockPanel.Dock="Right"
-                                      IsChecked="True"
-                                      Click="ToggleParagraphReadings" Content="显示注音" FontSize="13"
+                        <StackPanel x:Name="ParagraphTools" DockPanel.Dock="Right" Visibility="Collapsed" VerticalAlignment="Center">
+                            <CheckBox x:Name="ParagraphReadings" IsChecked="True" Margin="0,0,6,0" Cursor="Hand"
+                                      Click="ToggleParagraphReadings" Content="注音" FontSize="13" ToolTip="显示或隐藏整段注音"
                                       VerticalContentAlignment="Center" Foreground="{DynamicResource Accent}"/>
-                            <TextBlock x:Name="ParagraphHint" Text="点击句子查看讲解" Foreground="{DynamicResource Muted}"
-                                       TextWrapping="Wrap" FontSize="13" Margin="0,0,8,0"/>
-                        </DockPanel>
+                        </StackPanel>
+                        <Ellipse x:Name="StatusDot" Fill="{DynamicResource Accent}" Width="6" Height="6" Margin="2,0,7,0"/>
+                        <TextBlock x:Name="Label" FontSize="12" VerticalAlignment="Center" Foreground="{DynamicResource Accent}" TextTrimming="CharacterEllipsis"/>
+                    </DockPanel>
+                    <Border x:Name="SingleCard" Style="{StaticResource ReadingCard}" Padding="15">
+                        <StackPanel>
+                            <TextBlock x:Name="Chinese" TextWrapping="Wrap" FontSize="19" FontWeight="SemiBold" LineHeight="31"/>
+                            <Border x:Name="NotesPane" Margin="0,10,0,0">
+                                <views:LessonView x:Name="LessonContent"/>
+                            </Border>
+                        </StackPanel>
+                    </Border>
+                    <StackPanel x:Name="ParagraphPane" Visibility="Collapsed">
+                        <TextBlock x:Name="ParagraphHint" Text="长段落可展开后按句生成讲解" Foreground="{DynamicResource Muted}"
+                                   TextWrapping="Wrap" FontSize="13" Margin="0,0,8,6"/>
                         <StackPanel x:Name="SentenceRows"/>
                     </StackPanel>
-                    <Border x:Name="NotesPane" BorderBrush="{DynamicResource Line}" BorderThickness="0,1,0,0" Margin="0,19,0,0" Padding="0,16,0,0">
-                        <views:LessonView x:Name="LessonContent"/>
-                    </Border>
                 </StackPanel>
             </Grid>
         </ScrollViewer>
-        <Border Grid.Row="2" Background="{DynamicResource Footer}" Padding="18,11" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource Line}">
+        <Border Grid.Row="2" Background="{DynamicResource Footer}" Padding="18,9" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource Line}">
             <StackPanel>
                 <DockPanel>
+                    <ToggleButton x:Name="Info" DockPanel.Dock="Right" Cursor="Hand" Margin="8,0,0,0" ToolTip="{Binding Text, ElementName=Privacy}" AutomationProperties.Name="查看发送内容与计费说明">
+                        <ToggleButton.Template><ControlTemplate TargetType="ToggleButton">
+                            <Border Width="22" Height="22" CornerRadius="11" Background="{DynamicResource Field}">
+                                <TextBlock Text="i" FontFamily="Georgia" FontStyle="Italic" Foreground="{DynamicResource Accent}" VerticalAlignment="Center" HorizontalAlignment="Center"/>
+                            </Border>
+                        </ControlTemplate></ToggleButton.Template>
+                    </ToggleButton>
                     <TextBlock x:Name="Timing" DockPanel.Dock="Right" Foreground="{DynamicResource Muted}" VerticalAlignment="Center" FontSize="12"/>
                     <TextBlock x:Name="ProviderLabel" TextTrimming="CharacterEllipsis" Text="Codex CLI" FontWeight="SemiBold" FontSize="12" Foreground="{DynamicResource Accent}"/>
                 </DockPanel>
                 <TextBlock x:Name="Privacy" TextWrapping="Wrap" Margin="0,4,0,0"
-                           Foreground="{DynamicResource Muted}" FontSize="12"/>
+                           Foreground="{DynamicResource Muted}" FontSize="12">
+                    <TextBlock.Style><Style TargetType="TextBlock">
+                        <Setter Property="Visibility" Value="Collapsed"/>
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding IsChecked, ElementName=Info}" Value="True"><Setter Property="Visibility" Value="Visible"/></DataTrigger>
+                            <DataTrigger Binding="{Binding Visibility, ElementName=Empty}" Value="Visible"><Setter Property="Visibility" Value="Visible"/></DataTrigger>
+                        </Style.Triggers>
+                    </Style></TextBlock.Style>
+                </TextBlock>
             </StackPanel>
+        </Border>
+        <Border x:Name="Receipt" Grid.Row="2" Background="{DynamicResource Ink}" CornerRadius="10" Visibility="Collapsed"
+                HorizontalAlignment="Right" VerticalAlignment="Center" Margin="8,0" Padding="12,4">
+            <DockPanel>
+                <Button DockPanel.Dock="Right" x:Name="UndoSave" Style="{StaticResource Flat}" Foreground="{DynamicResource Canvas}" Content="撤销" Margin="9,0,0,0" Click="UndoLastSave"/>
+                <TextBlock x:Name="ReceiptText" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource Canvas}" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite"/>
+            </DockPanel>
         </Border>
       </Grid>
       <views:BookView x:Name="Library" Visibility="Collapsed" />

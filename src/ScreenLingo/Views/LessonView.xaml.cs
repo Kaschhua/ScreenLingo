@@ -33,7 +33,7 @@ public partial class LessonView : UserControl
     public void SetSize(int size)
     {
         FontSize = Math.Max(13, size - 5);
-        Original.FontSize = size;
+        Original.FontSize = Math.Max(14, size - 4);
         SentenceZh.FontSize = size;
     }
 
@@ -46,24 +46,30 @@ public partial class LessonView : UserControl
         System.Windows.Automation.AutomationProperties.SetName(SentenceToggle,
             $"第 {number} 句，展开或收起讲解。{pair.Source} {pair.Zh}");
         Details.Visibility = Visibility.Collapsed;
-        Details.Margin = new Thickness(10,0,10,14);
-        GrammarSection.Margin = new Thickness(0,5,0,0);
-        WordSection.Margin = new Thickness(0,12,0,0);
+        Inset.Margin = new Thickness(12,0,12,12);
     }
 
     internal void SetSentenceMode(bool study)
     {
         // Preserve the user's expansion choices when briefly switching to quick reading.
         SentenceToggle.Visibility = study ? Visibility.Visible : Visibility.Collapsed;
-        Pair.Margin = new Thickness(4,10,study ? 26 : 4,10);
+        Pair.Margin = new Thickness(14,13,study ? 34 : 14,13);
         UpdateDetails();
     }
 
-    private void ToggleSentence(object sender, RoutedEventArgs e) => UpdateDetails();
+    private void ToggleSentence(object sender, RoutedEventArgs e)
+    {
+        UpdateDetails();
+        if (Details.Visibility == Visibility.Visible) Motion.Reveal(Inset, 0, -6);
+    }
 
-    private void UpdateDetails() =>
-        Details.Visibility = SentenceToggle.Visibility == Visibility.Visible && SentenceToggle.IsChecked == true
-            ? Visibility.Visible : Visibility.Collapsed;
+    private void UpdateDetails()
+    {
+        bool open = SentenceToggle.Visibility == Visibility.Visible && SentenceToggle.IsChecked == true;
+        Details.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
+        if (Parent is Border card)
+            card.SetResourceReference(Border.BorderBrushProperty, open ? "SelectedEdge" : "Line");
+    }
 
     internal void UpdateStatus(string? text, bool offerRequest, bool busy)
     {
@@ -122,6 +128,9 @@ public partial class LessonView : UserControl
         RenderSource();
 
         RenderRows(translation, lesson);
+        if (IndexBadge.Visibility != Visibility.Visible)
+            Details.Visibility = lesson != null && (lesson.Grammar.Length > 0 || lesson.Words.Length > 0)
+                ? Visibility.Visible : Visibility.Collapsed;
         RefreshBookmarks();
     }
 
@@ -172,6 +181,8 @@ public partial class LessonView : UserControl
         }
         UpdateSection(GrammarSection, GrammarTitle, GrammarRows, BasicGrammarExpander, MasteredGrammarExpander, "语法", basicGrammar, knownGrammar);
         UpdateSection(WordSection, WordTitle, WordRows, BasicWordExpander, MasteredWordExpander, "词汇", basicWords, knownWords);
+        GrammarSection.Margin = new Thickness(0);
+        WordSection.Margin = new Thickness(0, GrammarSection.Visibility == Visibility.Visible ? 16 : 0, 0, 0);
     }
 
     private static void UpdateSection(StackPanel section, TextBlock title, StackPanel rows,

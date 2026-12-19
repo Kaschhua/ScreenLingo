@@ -9,6 +9,7 @@ using System.Windows.Threading;
 using ScreenLingo.Capture;
 using ScreenLingo.Engine;
 using ScreenLingo.Desktop;
+using ScreenLingo.Views;
 
 namespace ScreenLingo;
 
@@ -39,10 +40,13 @@ public partial class MainWindow : Window
         _prefs = store?.Load(out warning) ?? new Preferences();
         _session = session ?? new ReadingSession(_prefs.Engine());
         InitializeComponent();
-        ReaderPage.SizeChanged += (_, _) => Languages.Visibility = VisibleIf(ReaderPage.ActualWidth >= 438);
+        ReaderPage.SizeChanged += (_, _) => Languages.Visibility = VisibleIf(ReaderPage.ActualWidth >= 428);
+        SetupReadingMotion();
         Library.Exit += () =>
         {
             ReaderPage.Visibility = Visibility.Visible;
+            RefreshBookCount();
+            Motion.Reveal(ReaderPage, -8, 0);
             OpenBook.Focus();
         };
         Scroll.SizeChanged += (_, e) => EmptyIcon.Visibility = VisibleIf(e.NewSize.Height >= 190);
@@ -86,6 +90,7 @@ public partial class MainWindow : Window
     private void SelectionModeChanged(object sender, RoutedEventArgs e)
     {
         if (!IsInitialized) return;
+        AnimatePin();
         _captureError = null;
         if (IsFixed) RestoreFrame();
         else _frame?.Hide();
@@ -218,6 +223,7 @@ public partial class MainWindow : Window
     private async void ModeChanged(object sender, RoutedEventArgs e)
     {
         if (!IsInitialized) return;
+        PositionPill(true);
         await _session.SwitchAsync(Study.IsChecked == true);
     }
 
@@ -230,8 +236,10 @@ public partial class MainWindow : Window
 
     private void ShowBook(object sender, RoutedEventArgs e)
     {
+        DismissReceipt();
         ReaderPage.Visibility = Visibility.Hidden;
         Library.Open(LessonContent.Book);
+        Motion.Reveal(Library, 12, 0);
     }
 
     private void Shortcut(object sender, KeyEventArgs e)
@@ -271,6 +279,7 @@ public partial class MainWindow : Window
         FixArea.IsEnabled = !_capturing;
         var fixedArea = IsFixed ? _area : null;
         AreaDetails.Visibility = VisibleIf(fixedArea.HasValue);
+        SelectionHint.Visibility = VisibleIf(result == null);
         SelectionHint.Text = !IsFixed ? "每次翻译都重新框选" :
             fixedArea.HasValue ? "下次翻译会读取相同位置的新内容" : "先框选一次，之后翻译同一位置";
         ToggleFrame.Content = _showFrame ? "隐藏边框" : "显示边框";
@@ -288,6 +297,7 @@ public partial class MainWindow : Window
         Stop.Visibility = VisibleIf(busy);
         Progress.Visibility = busy ? Visibility.Visible : Visibility.Hidden;
         Progress.IsIndeterminate = busy;
+        ShowActivity(busy);
         _timer.IsEnabled = busy;
         UpdateTime();
         RetryBanner.Visibility = VisibleIf(_session.RetryStatus != null);
@@ -317,7 +327,12 @@ public partial class MainWindow : Window
             return;
         }
 
-        Label.Text = $"{(previous ? "上一次译文" : "译文")}   ·   {_session.ResultTime:HH:mm:ss}";
+        Label.Text = previous ? "上一次译文" : _session.Stage == Work.Explaining ? "正在生成讲解…" :
+            _session.Study && _session.LessonError != null ? "译文已就绪" :
+            _session.Study && _session.Notes is { } notes &&
+            (notes.BySentence == null || Array.TrueForAll(notes.BySentence, note => note != null))
+                ? "讲解已就绪" : "译文已就绪";
+        Label.ToolTip = $"翻译时间  {_session.ResultTime:HH:mm:ss}";
         if (!ReferenceEquals(result, _shown))
         {
             ClearParagraph();
@@ -325,20 +340,25 @@ public partial class MainWindow : Window
                 LessonContent.Present(new Translation("", "", "other"), null);
             Chinese.Text = result.Zh;
             Scroll.ScrollToTop();
+            Motion.Reveal(ResultPanel, 10, 0);
         }
         bool study = _session.Study && !previous;
         bool paragraph = result.Sentences is { Length: > 1 };
         Chinese.Visibility = VisibleIf(!paragraph);
+        SingleCard.Visibility = Chinese.Visibility;
         NotesPane.Visibility = VisibleIf(study && !paragraph);
         ParagraphPane.Visibility = VisibleIf(paragraph);
         bool changed = !ReferenceEquals(result, _shown) || !ReferenceEquals(_shownNotes, _session.Notes);
         if (paragraph)
         {
-            if (!previous) Label.Text = $"逐句对照   ·   {result.Sentences!.Length} 句";
+            Label.Text += $"   ·   {result.Sentences!.Length} 句";
             ShowParagraph(result, changed);
         }
         else if (changed)
+        {
             LessonContent.Present(result, _session.Notes, _prefs);
+            if (study && _session.Notes != null) Motion.Reveal(LessonContent.Inset, 0, 6);
+        }
         _shown = result;
         _shownNotes = _session.Notes;
     }

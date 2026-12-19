@@ -106,7 +106,19 @@ internal sealed partial class StudyBook(string path)
         return (states, mastered);
     }
 
-    internal void Save(Bookmark item)
+    internal long Count()
+    {
+        if (!Exists) return 0;
+        using var db = Open(false);
+        using var cmd = db.CreateCommand();
+        if (Version(cmd) == 0) return 0;
+        cmd.CommandText = "SELECT (SELECT count(*) FROM Vocabulary) + (SELECT count(*) FROM Grammar)";
+        return (long)cmd.ExecuteScalar()!;
+    }
+
+    internal void Save(Bookmark item) => SaveWithUndo(item);
+
+    internal Action? SaveWithUndo(Bookmark item)
     {
         using var db = Open(true);
         using var tx = db.BeginTransaction();
@@ -152,7 +164,39 @@ internal sealed partial class StudyBook(string path)
                 """;
         }
         int changed = cmd.ExecuteNonQuery();
+        cmd.CommandText = "SELECT last_insert_rowid() WHERE changes() = 1";
+        object? inserted = cmd.ExecuteScalar();
         tx.Commit();
         if (changed > 0) DailyBackup();
+        return inserted is long id ? () => UndoSave(item, id, changed == 2) : null;
+    }
+
+    // Only remove the example this click actually inserted, never an older entry's other contexts.
+    private void UndoSave(Bookmark item, long id, bool newEntry)
+    {
+        using var db = Open(true);
+        using var tx = db.BeginTransaction();
+        using var cmd = db.CreateCommand();
+        cmd.Transaction = tx;
+        long version = Version(cmd);
+        cmd.Parameters.AddWithValue("$id", id);
+        cmd.Parameters.AddWithValue("$key", item.Key);
+        cmd.Parameters.AddWithValue("$original", item.Sentence.Source);
+        cmd.Parameters.AddWithValue("$fragment", item.Fragment);
+        cmd.CommandText = $"""
+            DELETE FROM {item.Table}Examples WHERE Id=$id AND Original=$original AND Fragment=$fragment
+            AND EntryId=(SELECT Id FROM {item.Table} WHERE IdentityKey=$key) RETURNING EntryId
+            """;
+        if (cmd.ExecuteScalar() is not long parent) throw new InvalidDataException("收藏已变化，无法撤销。");
+        cmd.Parameters.AddWithValue("$parent",parent);
+        cmd.CommandText = $"SELECT count(*) FROM {item.Table}Examples WHERE EntryId=$parent";
+        if ((long)cmd.ExecuteScalar()! == 0)
+        {
+            cmd.CommandText = $"DELETE FROM {item.Table} WHERE Id=$parent" +
+                (version == 2 ? " AND Memo='' AND Mastery=0" : "");
+            if (!newEntry || cmd.ExecuteNonQuery() != 1) throw new InvalidDataException("收藏已变化，无法撤销。");
+        }
+        tx.Commit();
+        DailyBackup();
     }
 }
