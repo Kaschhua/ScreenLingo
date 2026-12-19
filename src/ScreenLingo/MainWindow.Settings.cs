@@ -74,6 +74,7 @@ public partial class MainWindow
     private void RefreshStyle()
     {
         Palette.Apply(this, _prefs.Theme);
+        ApplyReadingWindow();
         _frame?.Restyle(_prefs.FrameStyle, (bool)Resources["FrameNight"]);
         Chinese.FontSize = _prefs.TextSize;
         Chinese.LineHeight = Math.Round(_prefs.TextSize * 1.62);

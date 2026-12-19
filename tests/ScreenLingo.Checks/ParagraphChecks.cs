@@ -4,6 +4,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Media;
 using ScreenLingo.Capture;
 using ScreenLingo.Desktop;
 using ScreenLingo.Engine;
@@ -115,6 +116,8 @@ internal static partial class Program
                     "fresh desktop quick paragraph");
                 engine.Explain = () => Task.FromResult(ModelOutput.ParseLesson(NotesJson, session.Result!));
                 window.Study.IsChecked = true;
+                Assert(window.Commit(new Preferences { FloatingCards=true, Study=true }, null, false) == null &&
+                    window.FloatingStatus.Child == window.ReadingActions, "switch styles on live result");
                 await CheckParagraphDesktop(window, session, engine);
             }
             catch (Exception ex) { failure = ex; }
@@ -182,6 +185,33 @@ internal static partial class Program
         Console.WriteLine("PASS desktop retry banner, delay, missing-only recovery and cancel button");
     }
 
+    // Render real WPF content over a synthetic desktop, never a user's screenshot.
+    private static void PreviewFloatingCards(MainWindow window, string dir)
+    {
+        var sky = new LinearGradientBrush { StartPoint = new Point(0,0), EndPoint = new Point(.1,1) };
+        sky.GradientStops.Add(new GradientStop(Color.FromRgb(66,81,145),0));
+        sky.GradientStops.Add(new GradientStop(Color.FromRgb(172,145,198),.32));
+        sky.GradientStops.Add(new GradientStop(Color.FromRgb(255,191,147),.56));
+        sky.GradientStops.Add(new GradientStop(Color.FromRgb(83,90,152),.64));
+        sky.GradientStops.Add(new GradientStop(Color.FromRgb(33,38,72),1));
+        var canvas = new Canvas { Background = sky };
+        void Shape(Geometry geometry, Color color) =>
+            canvas.Children.Add(new System.Windows.Shapes.Path { Data = geometry, Fill = new SolidColorBrush(color) });
+        Shape(new EllipseGeometry(new Point(121,380), 48,48),Color.FromRgb(255,246,204));
+        Shape(Geometry.Parse("M0 390 L62 401 127 426 170 421 242 385 311 406 426 380 516 390 684 320 V440H0Z"),
+            Color.FromRgb(134,108,157));
+        Shape(Geometry.Parse("M0 317 L83 399 125 424 169 435 0 449Z M170 435 L300 381 390 416 531 372 684 400 V440Z"),
+            Color.FromRgb(82,79,133));
+        Shape(Geometry.Parse("M0 626 L84 603 234 671 396 562 473 595 684 508 V850H0Z"),Color.FromRgb(53,60,109));
+        var live = new Border { Width=410, Height=793,
+            Background=new VisualBrush(window.Shell) { AutoLayoutContent=false, ViewboxUnits=BrushMappingMode.Absolute,
+                Viewbox=new Rect(0,0,410,793), Stretch=Stretch.Fill } };
+        Canvas.SetLeft(live,252);
+        Canvas.SetTop(live,20);
+        canvas.Children.Add(live);
+        File.WriteAllBytes(Path.Combine(dir,"floating-scene.png"),Render(canvas,684,833));
+    }
+
     private static void CheckParagraphView(string dir)
     {
         var result = ModelOutput.ParseTranslation(PairsJson);
@@ -242,6 +272,16 @@ internal static partial class Program
         Assert(w.Commit(new Preferences { Theme="light", Study=true, FixedSelection=true }, null, false) == null, "light theme");
         Row(0).SentenceToggle.IsChecked = true;
         Save("dusk-reading",446,770);
+        var floating = new Preferences { Theme="light", Study=true, FixedSelection=true, FloatingCards=true };
+        Assert(w.Commit(floating, null, false) == null, "switch to floating cards");
+        Save("floating-reading",410,793);
+        Assert(w.Shell.Background is SolidColorBrush { Color.A: 0 } && w.FloatingStatus.Child == w.ReadingActions &&
+            w.FloatingStatus.Visibility == Visibility.Visible, "transparent canvas and docked actions");
+        Assert(w.SingleCard.Background.Opacity < 1 && Row(0).Details.Visibility == Visibility.Visible &&
+            engine.Requests == 1 && engine.Explanations == 1, "preserve lesson and do not send more requests");
+        PreviewFloatingCards(w,dir);
+        Assert(w.Commit(floating with { Theme="dark", CardTransparency=85 },null,false)==null, "dark cards");
+        Save("floating-dark",345,792);
         double Top(FrameworkElement e) => e.TranslatePoint(new Point(),w.ReaderPage).Y;
         Assert(Top(w.Go) >= Top(w.Study) + w.Study.ActualHeight && Top(w.FixArea) < Top(w.Go) &&
             Grid.GetColumn(w.ModePill) == 1 && Top(w.Go) < Top(w.SentenceRows) &&
@@ -250,6 +290,7 @@ internal static partial class Program
         Row(1).SentenceToggle.IsChecked = true;
         Assert(w.Commit(new Preferences { Theme="dark", TextSize=20, Study=true, HasBasics=true }, null, false) == null,
             "theme and level");
+        Assert(w.ResultTools.Child == w.ReadingActions && w.SingleCard.Background.Opacity == 1, "return to opaque");
         Assert(Row(1).BasicGrammarExpander.Visibility == Visibility.Visible && !Row(1).BasicGrammarExpander.IsExpanded &&
             Row(1).Details.Visibility == Visibility.Visible, "nested disclosure");
         Save("paragraph-open",470,940);

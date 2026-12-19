@@ -4,21 +4,44 @@
         xmlns:views="clr-namespace:ScreenLingo.Views"
         Title="译读  ·  屏幕翻译" Width="462" Height="660" MinWidth="374" MinHeight="480"
         WindowStartupLocation="CenterScreen" FontFamily="Segoe UI, Microsoft YaHei UI"
-        Background="{DynamicResource Canvas}" Foreground="{DynamicResource Ink}" FontSize="14" UseLayoutRounding="True"
+        WindowStyle="None" AllowsTransparency="True" Background="Transparent"
+        Foreground="{DynamicResource Ink}" FontSize="14" UseLayoutRounding="True"
         TextOptions.TextFormattingMode="Display" Topmost="True" PreviewKeyDown="Shortcut">
+    <WindowChrome.WindowChrome>
+        <WindowChrome CaptionHeight="26" ResizeBorderThickness="5" CornerRadius="0" GlassFrameThickness="0" UseAeroCaptionButtons="False"/>
+    </WindowChrome.WindowChrome>
     <Window.Resources>
         <ResourceDictionary>
             <ResourceDictionary.MergedDictionaries>
                 <ResourceDictionary Source="Views/Styles.xaml"/>
             </ResourceDictionary.MergedDictionaries>
+            <Style x:Key="CaptionAction" TargetType="Button" BasedOn="{StaticResource Flat}">
+                <Setter Property="WindowChrome.IsHitTestVisibleInChrome" Value="True"/>
+                <Setter Property="FontFamily" Value="Segoe MDL2 Assets"/>
+                <Setter Property="FontSize" Value="11"/>
+                <Setter Property="Padding" Value="6,5"/>
+                <Setter Property="Width" Value="39"/>
+                <Setter Property="Foreground" Value="{DynamicResource Muted}"/>
+            </Style>
         </ResourceDictionary>
     </Window.Resources>
-    <Grid Background="{DynamicResource Canvas}">
+    <DockPanel x:Name="Shell" Background="{DynamicResource Canvas}" LastChildFill="True">
+      <Border x:Name="TitleBar" DockPanel.Dock="Top" Height="31" Padding="14,5,5,0" Background="{DynamicResource Canvas}">
+        <DockPanel>
+            <Button DockPanel.Dock="Right" Style="{StaticResource CaptionAction}" Click="CloseWindow" Content="&#xE8BB;" ToolTip="关闭" AutomationProperties.Name="关闭"/>
+            <Button DockPanel.Dock="Right" x:Name="MaximizeButton" Style="{StaticResource CaptionAction}" Click="MaximizeWindow" Content="&#xE922;" ToolTip="最大化"
+                    AutomationProperties.Name="{Binding ToolTip, RelativeSource={RelativeSource Self}}"/>
+            <Button DockPanel.Dock="Right" Style="{StaticResource CaptionAction}" Click="MinimizeWindow" Content="&#xE921;" ToolTip="最小化" AutomationProperties.Name="最小化"/>
+            <TextBlock x:Name="WindowLabel" FontSize="12"
+                       VerticalAlignment="Center" Foreground="{DynamicResource Muted}" TextTrimming="CharacterEllipsis"/>
+        </DockPanel>
+      </Border>
+      <Grid>
       <Grid x:Name="ReaderPage">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
-        <Grid Grid.RowSpan="2" Height="306" VerticalAlignment="Top" IsHitTestVisible="False" ClipToBounds="True">
+        <Grid x:Name="Landscape" Grid.RowSpan="2" Height="306" VerticalAlignment="Top" IsHitTestVisible="False" ClipToBounds="True">
             <Rectangle Fill="{DynamicResource Haze}" Opacity="0.34">
                 <Rectangle.OpacityMask>
                     <RadialGradientBrush Center="0.83,0" GradientOrigin="0.83,0" RadiusX="0.68" RadiusY="1">
@@ -39,8 +62,9 @@
                 <Path Data="M40 32 Q45 29 49 33 Q52 28 58 29 M68 18 Q73 15 77 19 Q80 14 86 15" Stroke="{DynamicResource Accent}" StrokeThickness="1.3"/>
             </Canvas>
         </Grid>
-        <StackPanel Margin="18,16,18,0">
-            <DockPanel Margin="0,0,0,19">
+        <Border x:Name="ToolCard" Padding="18,16,18,0">
+        <StackPanel>
+            <DockPanel x:Name="BrandRow" Margin="0,0,0,19">
                 <Button x:Name="Settings" DockPanel.Dock="Right" Click="OpenSettings" Style="{StaticResource Flat}"
                         FontFamily="Segoe MDL2 Assets" FontSize="17" Content="&#xE713;" Width="32" Padding="5,5"
                         Margin="3,0,0,0" ToolTip="设置 · 翻译服务、快捷键和外观" AutomationProperties.Name="设置"/>
@@ -181,7 +205,9 @@
                     <TextBlock x:Name="AlertText" TextWrapping="Wrap" Foreground="{DynamicResource WarningText}" FontSize="13" VerticalAlignment="Center"/>
                 </DockPanel>
             </Border>
+            <Border x:Name="FloatingStatus" Visibility="{Binding Visibility,ElementName=ResultPanel}"/>
         </StackPanel>
+        </Border>
         <ScrollViewer Grid.Row="1" x:Name="Scroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
             <ScrollViewer.Resources>
                 <Style TargetType="ScrollBar">
@@ -216,8 +242,9 @@
                     </Setter>
                 </Style>
             </ScrollViewer.Resources>
-            <Grid Margin="18,0,18,10">
-                <StackPanel x:Name="Empty" VerticalAlignment="Center" Margin="0,12">
+            <Grid x:Name="ReadingArea" Margin="18,0,18,10">
+                <Border x:Name="WelcomeCard" VerticalAlignment="Center" CornerRadius="16" Visibility="{Binding Visibility, ElementName=Empty}">
+                <StackPanel x:Name="Empty" Margin="0,12">
                     <Border x:Name="EmptyIcon" Background="{DynamicResource Soft}" Width="68" Height="60" CornerRadius="15" Margin="0,0,0,15">
                         <Grid HorizontalAlignment="Center" VerticalAlignment="Center">
                             <Path Data="M1 9 V1 H10 M30 1 H39 V9 M39 20 V28 H30 M10 28 H1 V20 M9 11 H30 M9 17 H24"
@@ -229,8 +256,10 @@
                     <TextBlock x:Name="Hint" Margin="0,8,0,0" Foreground="{DynamicResource Muted}" TextAlignment="Center" TextWrapping="Wrap"
                                FontSize="13" LineHeight="22" Text="在一个屏幕内拖出矩形，松开即翻译。"/>
                 </StackPanel>
+                </Border>
                 <StackPanel x:Name="ResultPanel" Visibility="Collapsed">
-                    <DockPanel Margin="0,0,0,5">
+                    <Border x:Name="ResultTools" Margin="0,0,0,5">
+                    <DockPanel x:Name="ReadingActions">
                         <Button x:Name="Copy" DockPanel.Dock="Right" Style="{StaticResource Flat}" Content="复制译文" Click="CopyText"/>
                         <StackPanel x:Name="ParagraphTools" DockPanel.Dock="Right" Visibility="Collapsed" VerticalAlignment="Center">
                             <CheckBox x:Name="ParagraphReadings" IsChecked="True" Margin="0,0,6,0" Cursor="Hand"
@@ -240,6 +269,7 @@
                         <Ellipse x:Name="StatusDot" Fill="{DynamicResource Accent}" Width="6" Height="6" Margin="2,0,7,0"/>
                         <TextBlock x:Name="Label" FontSize="12" VerticalAlignment="Center" Foreground="{DynamicResource Accent}" TextTrimming="CharacterEllipsis"/>
                     </DockPanel>
+                    </Border>
                     <Border x:Name="SingleCard" Style="{StaticResource ReadingCard}" Padding="15">
                         <StackPanel>
                             <TextBlock x:Name="Chinese" TextWrapping="Wrap" FontSize="19" FontWeight="SemiBold" LineHeight="31"/>
@@ -249,14 +279,16 @@
                         </StackPanel>
                     </Border>
                     <StackPanel x:Name="ParagraphPane" Visibility="Collapsed">
-                        <TextBlock x:Name="ParagraphHint" Text="长段落可展开后按句生成讲解" Foreground="{DynamicResource Muted}"
-                                   TextWrapping="Wrap" FontSize="13" Margin="0,0,8,6"/>
+                        <Border x:Name="HintCard" CornerRadius="10" Margin="0,0,0,6" Visibility="{Binding Visibility,ElementName=ParagraphHint}">
+                            <TextBlock x:Name="ParagraphHint" Text="长段落可展开后按句生成讲解" Foreground="{DynamicResource Muted}"
+                                       TextWrapping="Wrap" FontSize="13"/>
+                        </Border>
                         <StackPanel x:Name="SentenceRows"/>
                     </StackPanel>
                 </StackPanel>
             </Grid>
         </ScrollViewer>
-        <Border Grid.Row="2" Background="{DynamicResource Footer}" Padding="18,9" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource Line}">
+        <Border x:Name="FooterCard" Grid.Row="2" Background="{DynamicResource Footer}" Padding="18,9" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource Line}">
             <StackPanel>
                 <DockPanel>
                     <ToggleButton x:Name="Info" DockPanel.Dock="Right" Cursor="Hand" Margin="8,0,0,0" ToolTip="{Binding Text, ElementName=Privacy}" AutomationProperties.Name="查看发送内容与计费说明">
@@ -290,5 +322,6 @@
         </Border>
       </Grid>
       <views:BookView x:Name="Library" Visibility="Collapsed" />
-    </Grid>
+      </Grid>
+    </DockPanel>
 </Window>

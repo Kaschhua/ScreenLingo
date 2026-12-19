@@ -373,6 +373,16 @@ internal static partial class Program
         dialog.LightStyle.IsChecked = true;
         choices[0].IsChecked = true;
         Page("theme");
+        Assert(dialog.DuskStyle.IsChecked == true && dialog.GlassOptions.Visibility == Visibility.Collapsed, "opaque by default");
+        dialog.FloatingStyle.IsChecked = true;
+        dialog.Transparency.Value = 75;
+        Assert(dialog.ProtectText.IsChecked == true && dialog.CardPreview.Background.Opacity > .6, "readable preview");
+        dialog.ProtectText.IsChecked = false;
+        Assert(dialog.CardPreview.Background.Opacity == .25, "unprotected preview");
+        dialog.ProtectText.IsChecked = true;
+        Page("glass-settings");
+        dialog.Save.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Assert(saved is { FloatingCards: true, CardTransparency: 75, ProtectText: true }, "save glass preferences");
         File.WriteAllBytes(Path.Combine(dir, "frame-small.png"), Render((FrameworkElement)dialog.Content,402,570));
         Assert(SettingsWindow.SampleImage("ja").Length > 300, "sample");
         dialog.Close();

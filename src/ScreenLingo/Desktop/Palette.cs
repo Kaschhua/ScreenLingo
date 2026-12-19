@@ -9,6 +9,16 @@ namespace ScreenLingo.Desktop;
 
 internal static class Palette
 {
+    internal static SolidColorBrush CardBrush(Window window, int transparency, bool protectText)
+    {
+        var brush = ((SolidColorBrush)window.Resources["Surface"]).Clone();
+        // Keep a minimum of 60% backing under protected text. Never fade the glyphs.
+        // A zero-alpha layered pixel passes clicks to the window behind the sentence.
+        brush.Opacity = Math.Max(1d / 255, 1 - transparency * (protectText ? .004 : .01));
+        brush.Freeze();
+        return brush;
+    }
+
     private static bool SystemDark()
     {
         try

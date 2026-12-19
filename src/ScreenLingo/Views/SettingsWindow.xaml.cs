@@ -58,6 +58,14 @@ internal partial class SettingsWindow : Window
         SelectKey.Text = current.SelectShortcut;
         RunKey.Text = current.TranslateShortcut;
         SizeSlider.Value = current.TextSize;
+        (current.FloatingCards ? FloatingStyle : DuskStyle).IsChecked = true;
+        Transparency.Value = current.CardTransparency;
+        ProtectText.IsChecked = current.ProtectText;
+        FloatingStyle.Checked += (_, _) => PreviewCards();
+        FloatingStyle.Unchecked += (_, _) => PreviewCards();
+        ProtectText.Checked += (_, _) => PreviewCards();
+        ProtectText.Unchecked += (_, _) => PreviewCards();
+        Transparency.ValueChanged += (_, _) => PreviewCards();
         var frames = FrameChoices.Children.OfType<RadioButton>();
         (frames.FirstOrDefault(b => Equals(b.Tag, current.FrameStyle)) ?? frames.First()).IsChecked = true;
         (current.Theme switch { "light" => LightStyle, "dark" => DarkStyle, _ => SystemStyle }).IsChecked = true;
@@ -78,7 +86,18 @@ internal partial class SettingsWindow : Window
         Status.Visibility = Visibility.Collapsed;
     }
 
-    private void PreviewTheme(object sender, RoutedEventArgs e) => Palette.Apply(this, Theme);
+    private void PreviewTheme(object sender, RoutedEventArgs e)
+    {
+        Palette.Apply(this, Theme);
+        PreviewCards();
+    }
+
+    private void PreviewCards()
+    {
+        GlassOptions.Visibility = FloatingStyle.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+        TransparencyValue.Text = $"{Transparency.Value:0}%";
+        CardPreview.Background = Palette.CardBrush(this, (int)Transparency.Value, ProtectText.IsChecked == true);
+    }
     private void ResetTest(object sender, RoutedEventArgs e)
     {
         if (_loading) return;
@@ -224,6 +243,8 @@ internal partial class SettingsWindow : Window
         var updated = selected with
         {
             Language = SourceLanguage, Theme = Theme, FrameStyle = FrameStyle,
+            FloatingCards = FloatingStyle.IsChecked == true, CardTransparency = (int)Transparency.Value,
+            ProtectText = ProtectText.IsChecked == true,
             HasBasics = HasBasics.IsChecked == true,
             FoldMasteredWords = FoldMasteredWords.IsChecked == true,
             FoldMasteredGrammar = FoldMasteredGrammar.IsChecked == true,

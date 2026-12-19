@@ -40,11 +40,13 @@ public partial class MainWindow : Window
         _prefs = store?.Load(out warning) ?? new Preferences();
         _session = session ?? new ReadingSession(_prefs.Engine());
         InitializeComponent();
+        StateChanged += (_, _) => UpdateCaption();
         ReaderPage.SizeChanged += (_, _) => Languages.Visibility = VisibleIf(ReaderPage.ActualWidth >= 428);
         SetupReadingMotion();
         Library.Exit += () =>
         {
             ReaderPage.Visibility = Visibility.Visible;
+            ApplyReadingWindow();
             RefreshBookCount();
             Motion.Reveal(ReaderPage, -8, 0);
             OpenBook.Focus();
@@ -194,6 +196,7 @@ public partial class MainWindow : Window
         byte[] bytes;
         try
         {
+            using var exclusion = IsFixed ? null : ScreenCapture.ExcludeUntilCaptured(this);
             var area = IsFixed ? _area : SelectRegion(translateOnRelease: true);
             if (area is not Region selected || _lifetime.IsCancellationRequested) return;
             int revision = _displayRevision;
@@ -238,6 +241,7 @@ public partial class MainWindow : Window
     {
         DismissReceipt();
         ReaderPage.Visibility = Visibility.Hidden;
+        ApplyReadingWindow();
         Library.Open(LessonContent.Book);
         Motion.Reveal(Library, 12, 0);
     }

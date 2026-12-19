@@ -19,6 +19,8 @@ internal static partial class Program
 {
     [System.Runtime.InteropServices.DllImport("user32.dll")]
     private static extern bool IsWindowVisible(nint hwnd);
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern nint SendMessage(nint hwnd, uint msg, nint wParam, nint lParam);
 
     // Exercise the actual picker and capture path. Only the local red test surface is sampled.
     private static void SelectionDesktop()
@@ -30,7 +32,7 @@ internal static partial class Program
         var store = new PreferenceStore(Path.Combine(Directory.CreateDirectory("artifacts/checks").FullName,
             "selection-test.json"));
         store.Save(new Preferences { SelectShortcut = "Ctrl+Alt+Shift+F8", TranslateShortcut = "Ctrl+Alt+Shift+F9",
-            Topmost = false });
+            FloatingCards = true, Topmost = false });
         var engine = new FakeEngine();
         var session = new ReadingSession(engine);
         var owner = new MainWindow(session, store);
@@ -165,12 +167,17 @@ internal static partial class Program
                     Assert(engine.Requests == 7, "toggling a frame never translates");
                     Console.WriteLine("PASS switch hides and restores all four frame styles without new requests");
                 }
+                owner.FixArea.IsChecked = false;
+                await CheckOverlap(owner, target, probe, store);
+                owner.FixArea.IsChecked = true;
                 probe.Close();
                 owner.Close();
                 var restored = new MainWindow(new ReadingSession(new FakeEngine()), store);
                 restored.Show();
                 Assert(restored.FixArea.IsChecked == true && !restored.ToggleFrame.IsVisible &&
-                    restored.GoLabel.Text == "选择固定区域", "restart keeps mode only");
+                    restored.GoLabel.Text == "选择固定区域" && restored.Landscape.Visibility == Visibility.Collapsed &&
+                    store.Load(out _).CardTransparency == 80,
+                    "restart keeps mode and appearance only");
                 restored.FixArea.IsChecked = false;
                 restored.Close();
                 Assert(!store.Load(out _).FixedSelection, "free preference persisted");
@@ -181,5 +188,65 @@ internal static partial class Program
         };
         app.Run(target);
         if (error != null) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(error).Throw();
+    }
+
+    private static async Task CheckOverlap(MainWindow owner, Window target, Window probe, PreferenceStore store)
+    {
+        var top = target.PointToScreen(new Point(0,0));
+        var hwnd = new WindowInteropHelper(owner).Handle;
+        owner.Topmost = true;
+        int Hit(double x, double y)
+        {
+            var p = owner.PointToScreen(new Point(x,y));
+            return (int)SendMessage(hwnd,0x84,0,(nint)(((int)p.Y << 16) | ((int)p.X & 0xffff)));
+        }
+        Assert(Hit(80,17) == 2 && Hit(1,60) == 10 && Hit(owner.ActualWidth-25,17) == 1,
+            "draggable caption, resize border and caption buttons");
+        Console.WriteLine("PASS native caption, resize and client hit testing");
+        Assert(SetWindowPos(hwnd, -1, (int)top.X, (int)top.Y, 0, 0, 0x11), "align translated panel with marker");
+        await Task.Delay(200);
+        var pt = target.PointToScreen(new Point(30,34));
+        var area = new Region((int)pt.X,(int)pt.Y,175,112);
+        var xy = ((long)(area.Y+10) << 32) | (uint)(area.X+10);
+        foreach (bool floating in new[] {false,true})
+        {
+            _ = owner.Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, () =>
+            {
+                var dialog = Application.Current.Windows.OfType<Views.SettingsWindow>().Single();
+                dialog.ViewTab.IsChecked = true;
+                dialog.LightStyle.IsChecked = true;
+                (floating ? dialog.FloatingStyle : dialog.DuskStyle).IsChecked = true;
+                dialog.Transparency.Value = 80;
+                dialog.Save.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            });
+            owner.Settings.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Assert(owner.Landscape.IsVisible == !floating, "live appearance switch");
+            await Task.Delay(180);
+            Assert(WindowFromPoint(xy) == hwnd, "reader really covers marker");
+            var before = Pixels(await ScreenCapture.GrabAsync(probe,area,CancellationToken.None));
+            Assert(before.Any(p => p != 0xff0000), "reader visible before exclusion");
+            var captured = Pixels(await ScreenCapture.GrabAsync(owner,area,CancellationToken.None));
+            Assert(captured.All(p => p == 0xff0000) && owner.IsVisible, "every pixel belongs to marker");
+            await Task.Delay(150);
+            Assert(WindowFromPoint(xy) == hwnd, "reader returns above marker");
+        }
+        // Verify actual desktop composition, not just the brushes in the visual tree.
+        var gap = owner.Scroll.PointToScreen(new Point(30,4));
+        Assert(SetWindowPos(new WindowInteropHelper(target).Handle,0,(int)gap.X-25,(int)gap.Y-25,0,0,0x15),
+            "position marker behind transparent gap");
+        await Task.Delay(200);
+        var gapArea = new Region((int)gap.X,(int)gap.Y,60,3);
+        Assert(Pixels(await ScreenCapture.GrabAsync(probe,gapArea,CancellationToken.None)).All(p=>p == 0xff0000),
+            "floating gap reveals actual desktop");
+        var toolbar = gapArea with { Y = gapArea.Y - 18 };
+        Assert(Pixels(await ScreenCapture.GrabAsync(probe,toolbar,CancellationToken.None)).Any(p=>p != 0xff0000),
+            "visible toolbar directly above transparent gap");
+        Console.WriteLine("PASS live settings and transparent gap over the marker");
+        using var cancel = new CancellationTokenSource();
+        var pending = ScreenCapture.GrabAsync(owner,toolbar,cancel.Token);
+        cancel.Cancel();
+        try { await pending; throw new Exception("capture cancellation ignored"); }
+        catch (OperationCanceledException) { Assert(owner.IsVisible, "restore after cancellation"); }
+        Console.WriteLine("PASS actual overlap in both reading styles, exact clean pixels, restoration and cancellation");
     }
 }

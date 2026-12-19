@@ -97,6 +97,8 @@ internal static partial class Program
             dialog.HasBasics.IsChecked = true;
             dialog.ViewTab.IsChecked = true;
             dialog.LightStyle.IsChecked = true;
+            dialog.FloatingStyle.IsChecked = true;
+            dialog.Transparency.Value = 70;
             dialog.FrameChoices.Children.OfType<RadioButton>().Single(b => b.Tag.Equals("badge")).IsChecked = true;
             dialog.SizeSlider.Value = 22;
             dialog.Save.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
@@ -110,10 +112,14 @@ internal static partial class Program
         owner.Close();
         var saved = store.Load(out var warning);
         Assert(warning == null && saved.Placement != null && saved.FixedSelection && saved.Study && saved.HasBasics && !saved.Topmost
-            && !saved.ShowReadings && saved.Theme == "light" && saved.FrameStyle == "badge", "saved preferences");
+            && !saved.ShowReadings && saved.Theme == "light" && saved.FrameStyle == "badge"
+            && saved.FloatingCards && saved.CardTransparency == 70 && saved.ProtectText, "saved preferences");
         var nextEngine = new FakeEngine();
         var nextSession = new ReadingSession(nextEngine);
         var next = new MainWindow(nextSession, store);
+        var tempBook = System.IO.Directory.CreateTempSubdirectory("ScreenLingo-check-");
+        next.LessonContent.Book = new Study.StudyBook(System.IO.Path.Combine(tempBook.FullName,"study.db"));
+        next.LessonContent.Book.Save(Study.Bookmark.For(Sample, Details.Words[1]));
         next.Show();
         await Task.Delay(300);
         var restored = WindowPlacement.Capture(next);
@@ -130,6 +136,7 @@ internal static partial class Program
         await CheckFrameAtEdge(next, reader, nextEngine, saved);
         await CheckParagraphDesktop(next, nextSession, nextEngine);
         next.Close();
+        tempBook.Delete(true);
         Console.WriteLine("PASS settings dialog, placement after reopen, preferences and hotkey release");
     }
 

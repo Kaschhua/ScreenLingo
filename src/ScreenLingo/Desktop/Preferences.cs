@@ -38,6 +38,9 @@ internal sealed record Preferences
     }
     public string Language { get; init; } = "auto";
     public string Theme { get; init; } = "system";
+    public bool FloatingCards { get; init; }
+    public int CardTransparency { get; init; } = 65;
+    public bool ProtectText { get; init; } = true;
     public string FrameStyle { get; init; } = "star";
     public int TextSize { get; init; } = 19;
     public bool Topmost { get; init; } = true;
@@ -67,6 +70,7 @@ internal sealed record Preferences
             Custom = Custom?.Validate(),
             Language = Language is "ja" or "en" ? Language : "auto",
             Theme = Theme is "dark" or "light" ? Theme : "system",
+            CardTransparency = Math.Clamp(CardTransparency, 0, 100),
             FrameStyle = FrameStyle is "focus" or "bookmark" or "badge" ? FrameStyle : "star",
             TextSize = Math.Clamp(TextSize, 15, 28),
             SelectShortcut = pick, TranslateShortcut = run

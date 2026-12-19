@@ -71,7 +71,7 @@
         <Setter Property="CornerRadius" Value="9"/>
     </Style>
     <Style x:Key="ReadingCard" TargetType="Border">
-        <Setter Property="Background" Value="{DynamicResource Surface}"/>
+        <Setter Property="Background" Value="{DynamicResource ReadingSurface}"/>
         <Setter Property="BorderBrush" Value="{DynamicResource Line}"/>
         <Setter Property="BorderThickness" Value="1"/>
         <Setter Property="CornerRadius" Value="16"/>

@@ -22,6 +22,10 @@ public readonly record struct Region(int X, int Y, int Width, int Height)
 
 public static class ScreenCapture
 {
+    // A free selection and its screenshot share one exclusion interval. The
+    // inner Select/GrabAsync guards remain safe when called independently.
+    internal static IDisposable ExcludeUntilCaptured(Window owner) => new HiddenWindow(owner);
+
     public static Region? Select(Window owner, bool translateOnRelease = false)
     {
         owner.VerifyAccess();
@@ -103,6 +107,11 @@ public static class ScreenCapture
             int disabled = 1;
             DwmSetWindowAttribute(new WindowInteropHelper(window).Handle, DisableTransitions, ref disabled, 4);
             window.Hide();
+            if (IsWindowVisible(new WindowInteropHelper(window).Handle))
+            {
+                Dispose();
+                throw new InvalidOperationException("无法隐藏译读窗口，本次未截图。请移开窗口后重试。");
+            }
         }
 
         public void Dispose()
@@ -125,6 +134,9 @@ public static class ScreenCapture
             }
         }
     }
+
+    [DllImport("user32.dll")]
+    private static extern bool IsWindowVisible(nint handle);
 
     private static int[] ReadPixels(Region area)
     {
