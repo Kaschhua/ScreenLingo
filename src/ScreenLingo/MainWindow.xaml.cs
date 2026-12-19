@@ -338,7 +338,7 @@ public partial class MainWindow : Window
             ShowParagraph(result, changed);
         }
         else if (changed)
-            LessonContent.Present(result, _session.Notes, _prefs.HasBasics);
+            LessonContent.Present(result, _session.Notes, _prefs);
         _shown = result;
         _shownNotes = _session.Notes;
     }

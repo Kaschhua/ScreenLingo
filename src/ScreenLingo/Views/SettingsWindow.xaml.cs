@@ -40,6 +40,8 @@ internal partial class SettingsWindow : Window
         InitializeComponent();
         ServiceTab.IsChecked = true;
         (current.HasBasics ? HasBasics : Beginner).IsChecked = true;
+        FoldMasteredWords.IsChecked = current.FoldMasteredWords;
+        FoldMasteredGrammar.IsChecked = current.FoldMasteredGrammar;
         try
         {
             var path = CodexEngine.FindExecutable();
@@ -223,6 +225,8 @@ internal partial class SettingsWindow : Window
         {
             Language = SourceLanguage, Theme = Theme, FrameStyle = FrameStyle,
             HasBasics = HasBasics.IsChecked == true,
+            FoldMasteredWords = FoldMasteredWords.IsChecked == true,
+            FoldMasteredGrammar = FoldMasteredGrammar.IsChecked == true,
             TextSize = (int)Math.Round(SizeSlider.Value), SelectShortcut = pick, TranslateShortcut = run
         };
         string? key = api && Secret.Password.Length > 0 ? Secret.Password.Trim() : null;

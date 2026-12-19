@@ -134,6 +134,7 @@ public partial class BookView
             int level = chosen;
             var book = _book;
             if (!await Write(() => book.Edit(current, level, text), status)) return;
+            if (current.Level != level) LessonView.RefreshStars();
             current = current with { Level = level, Memo = text };
             _entry = current;
             _dirty = true;

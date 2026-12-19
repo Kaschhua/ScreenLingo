@@ -7,6 +7,7 @@ using System.Windows.Documents;
 using System.Windows.Markup;
 using System.Windows.Media;
 using ScreenLingo.Engine;
+using ScreenLingo.Desktop;
 using ScreenLingo.Study;
 
 namespace ScreenLingo.Views;
@@ -79,8 +80,24 @@ public partial class LessonView : UserControl
         RenderSource();
     }
 
-    public void Present(Translation translation, Lesson? lesson, bool hasBasics = false)
+    internal void Present(Translation translation, Lesson? lesson, Preferences prefs) =>
+        Present(translation, lesson, prefs.HasBasics, prefs.FoldMasteredWords, prefs.FoldMasteredGrammar);
+
+    private bool _foldWords, _foldGrammar;
+    private bool[] _mastered = [];
+
+    public void Present(Translation translation, Lesson? lesson, bool hasBasics = false,
+        bool foldWords = false, bool foldGrammar = false)
     {
+        if (!ReferenceEquals(translation, _translation) || !ReferenceEquals(lesson, _lesson))
+        {
+            _mastered = [];
+            MasteredGrammarExpander.IsExpanded = MasteredWordExpander.IsExpanded = false;
+        }
+        if (!foldWords) MasteredWordExpander.IsExpanded = false;
+        if (!foldGrammar) MasteredGrammarExpander.IsExpanded = false;
+        _foldWords = foldWords;
+        _foldGrammar = foldGrammar;
         // Appearance changes render the same result again. Keep its disclosure state.
         if (!ReferenceEquals(translation, _translation) || !ReferenceEquals(lesson, _lesson) ||
             hasBasics != _hasBasics)
@@ -104,12 +121,22 @@ public partial class LessonView : UserControl
         ShowReadings.Visibility = _segments.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         RenderSource();
 
+        RenderRows(translation, lesson);
+        RefreshBookmarks();
+    }
+
+    private void RenderRows(Translation translation, Lesson? lesson)
+    {
         GrammarRows.Children.Clear();
         _buttons.Clear();
         WordRows.Children.Clear();
         BasicGrammarRows.Children.Clear();
         BasicWordRows.Children.Clear();
-        int basicGrammar = 0, basicWords = 0;
+        MasteredGrammarRows.Children.Clear();
+        MasteredWordRows.Children.Clear();
+        int basicGrammar = 0, basicWords = 0, knownGrammar = 0, knownWords = 0;
+        // Bookmark buttons are registered in lesson order, independent of visual grouping.
+        bool Known() => _buttons.Count < _mastered.Length && _mastered[_buttons.Count];
         if (lesson != null)
         {
             foreach (var point in lesson.Grammar)
@@ -117,9 +144,11 @@ public partial class LessonView : UserControl
                 var heading = Heading(point.Pattern);
                 if (point.Quote != point.Pattern && !string.IsNullOrWhiteSpace(point.Quote))
                     heading.Inlines.Add(new Run($"　「{point.Quote}」") { Foreground = Muted });
-                bool basic = hasBasics && point.Level == "basic";
+                bool known = _foldGrammar && Known();
+                if (known) knownGrammar++;
+                bool basic = !known && _hasBasics && point.Level == "basic";
                 if (basic) basicGrammar++;
-                var rows = basic ? BasicGrammarRows : GrammarRows;
+                var rows = known ? MasteredGrammarRows : basic ? BasicGrammarRows : GrammarRows;
                 AddRow(rows, heading, point.Note, Bookmark.For(translation, point));
                 if (!string.IsNullOrWhiteSpace(point.Example) && !string.IsNullOrWhiteSpace(point.ExampleZh))
                     AddExample(rows, point.Example, point.ExampleZh);
@@ -134,25 +163,29 @@ public partial class LessonView : UserControl
                     heading.Inlines.Add(new Run($"　{word.Reading}") { Foreground = Muted });
                 if (!string.IsNullOrWhiteSpace(word.Pos))
                     heading.Inlines.Add(new Run($"　{word.Pos}") { Foreground = Muted });
-                bool basic = hasBasics && word.Level == "basic";
+                bool known = _foldWords && Known();
+                if (known) knownWords++;
+                bool basic = !known && _hasBasics && word.Level == "basic";
                 if (basic) basicWords++;
-                AddRow(basic ? BasicWordRows : WordRows, heading, word.Meaning, Bookmark.For(translation, word));
+                AddRow(known ? MasteredWordRows : basic ? BasicWordRows : WordRows, heading, word.Meaning, Bookmark.For(translation, word));
             }
         }
-        RefreshBookmarks();
-        UpdateSection(GrammarSection, GrammarTitle, GrammarRows, BasicGrammarExpander, "基础语法", basicGrammar);
-        UpdateSection(WordSection, WordTitle, WordRows, BasicWordExpander, "基础词汇", basicWords);
+        UpdateSection(GrammarSection, GrammarTitle, GrammarRows, BasicGrammarExpander, MasteredGrammarExpander, "语法", basicGrammar, knownGrammar);
+        UpdateSection(WordSection, WordTitle, WordRows, BasicWordExpander, MasteredWordExpander, "词汇", basicWords, knownWords);
     }
 
     private static void UpdateSection(StackPanel section, TextBlock title, StackPanel rows,
-        Expander expander, string label, int count)
+        Expander expander, Expander mastered, string label, int count, int known)
     {
         bool hasRows = rows.Children.Count > 0;
-        section.Visibility = hasRows || count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        section.Visibility = hasRows || count + known > 0 ? Visibility.Visible : Visibility.Collapsed;
         title.Visibility = hasRows ? Visibility.Visible : Visibility.Collapsed;
         expander.Visibility = count > 0 ? Visibility.Visible : Visibility.Collapsed;
-        expander.Header = $"{label}（{count}）";
+        expander.Header = $"基础{label}（{count}）";
         expander.Margin = new Thickness(0, hasRows ? 12 : 0, 0, 0);
+        mastered.Visibility = known > 0 ? Visibility.Visible : Visibility.Collapsed;
+        mastered.Header = $"已掌握的{label}（{known}）";
+        mastered.Margin = new Thickness(0, hasRows || count > 0 ? 10 : 0, 0, 0);
     }
 
     private void AddExample(StackPanel rows, string example, string translation)

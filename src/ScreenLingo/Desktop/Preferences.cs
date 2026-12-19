@@ -44,6 +44,8 @@ internal sealed record Preferences
     public bool Study { get; init; }
     public bool FixedSelection { get; init; }
     public bool HasBasics { get; init; }
+    public bool FoldMasteredWords { get; init; }
+    public bool FoldMasteredGrammar { get; init; }
     public bool ShowReadings { get; init; } = true;
     public string SelectShortcut { get; init; } = GlobalHotkeys.DefaultSelect;
     public string TranslateShortcut { get; init; } = GlobalHotkeys.DefaultTranslate;

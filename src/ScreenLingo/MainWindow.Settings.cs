@@ -82,7 +82,7 @@ public partial class MainWindow
         {
             if (SentenceRows.Children.Count > 0) ShowParagraph(_shown, true);
         }
-        else if (_shown != null) LessonContent.Present(_shown, _shownNotes, _prefs.HasBasics);
+        else if (_shown != null) LessonContent.Present(_shown, _shownNotes, _prefs);
         Languages.Text = (_prefs.Language switch { "ja" => "日语", "en" => "英语", _ => "自动" }) + "  →  简体中文";
         var api = _prefs.Active;
         ProviderLabel.Text = api != null ? $"{api.Label}  ·  {api.Model}" : "Codex CLI";

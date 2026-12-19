@@ -1,6 +1,10 @@
-# 译读 · M3.2
+# 译读 · M3.3
 
 Windows x64 屏幕选区翻译，日文和英文优先，输出简体中文。默认仍使用本机已登录的 Codex CLI，可选 DeepSeek、OpenAI 或自定义兼容 API。使用这台电脑现有的 .NET 10 Desktop Runtime 即可。
+
+## 已掌握内容折叠
+
+在「设置 → 学习偏好 → 学习本联动」分别开启词汇、语法折叠，默认都关闭。在学习本详情页选「已掌握」并保存。当前和之后的讲解会按本地收藏匹配，展开后可查看讲解、补充例句并追加新语境。基础内容与已掌握内容重合时只进入已掌握分组。标为熟悉或陌生后恢复原有分组。若模型对原形、读音、词性或语法结构的归纳不同，仍可能按未匹配展示。
 
 ## 学习本收藏
 
@@ -10,7 +14,7 @@ Windows x64 屏幕选区翻译，日文和英文优先，输出简体中文。�
 
 ## 主屏阅读，副屏翻译
 
-1. 双击 [ScreenLingo.exe](artifacts/ScreenLingo-M3.2/ScreenLingo.exe)，把窗口拖到副屏。使用 ZIP 时先解压整个目录，保留目录内全部文件。请先关闭旧版，一次只运行一个实例，避免热键冲突。
+1. 双击 [ScreenLingo.exe](artifacts/ScreenLingo-M3.3/ScreenLingo.exe)，把窗口拖到副屏。使用 ZIP 时先解压整个目录，保留目录内全部文件。请先关闭旧版，一次只运行一个实例，避免热键冲突。
 2. 在「速读 / 学习」下方找到「固定翻译区域」。点击图钉、文字或右侧开关都可以切换。首次使用默认关闭，从 M2.6 升级会沿用之前的选择。
 3. **关闭时**，点击「框选并翻译」或按 **Ctrl + Alt + T**，在同一块屏幕内拖出矩形，松开鼠标即发送本次选区并翻译。**Ctrl + Alt + R** 也会在松开时翻译。Esc 或右键可取消框选，保留上一条译文。
 4. **打开时**，先点「选择固定区域」或按 **Ctrl + Alt + R**，松开只固定范围并显示边框。之后点「翻译固定区域」或按 **Ctrl + Alt + T** 才截图翻译。翻页后可直接重复翻译。移动阅读器、改变缩放后请点击「重选」。
@@ -85,7 +89,7 @@ Windows x64 屏幕选区翻译，日文和英文优先，输出简体中文。�
 - 使用 `codex exec`、临时会话、只读沙箱和独立请求目录，忽略个人配置，关闭已知的命令、浏览器、插件和多代理等功能。非预期工具事件会中止请求。CLI 未提供可验证的统一无工具开关，不能保证所有版本都隔离一切工具，仅读取可信内容。服务端数据处理遵循使用账户的约定。
 - 程序不建翻译历史库。CLI 在当前用户的 `%LOCALAPPDATA%\ScreenLingo\Requests` 临时处理图片和结果，正常结束时清理，异常退出后在下次启动尝试回收。失败时为重试仅在内存保留本次截图，直至重选、下一次请求或退出。
 - 单次翻译原文上限 6000 字符，每次讲解上限 1500 字符。长段落可以按句讲解，单句超限请缩小选区。单次请求超时 90 秒。竖排、花体字、画面截断及特殊读音可能产生误判。受保护的画面或独占全屏可能无法截图。
-- M3.2 暂不含自动翻页、跨显示器框选与原位覆盖。版本范围和验收见 [M3.2 记录](M3.2-REPORT.md)，后续设计见 [工程计划](PLAN.md)。
+- M3.3 暂不含自动翻页、跨显示器框选与原位覆盖。版本范围和验收见 [M3.3 记录](M3.3-REPORT.md)，后续设计见 [工程计划](PLAN.md)。
 
 ## 排查
 
@@ -99,7 +103,7 @@ Windows x64 屏幕选区翻译，日文和英文优先，输出简体中文。�
 dotnet restore ScreenLingo.slnx -m:1
 dotnet build ScreenLingo.slnx -c Release --no-restore -m:1
 .\tests\ScreenLingo.Checks\bin\Release\net10.0-windows\ScreenLingo.Checks.exe
-dotnet publish src/ScreenLingo/ScreenLingo.csproj -r win-x64 -c Release --no-self-contained -o artifacts/ScreenLingo-M3.2 -p:DebugType=None -p:DebugSymbols=false
+dotnet publish src/ScreenLingo/ScreenLingo.csproj -r win-x64 -c Release --no-self-contained -o artifacts/ScreenLingo-M3.3 -p:DebugType=None -p:DebugSymbols=false
 ```
 
 测试程序默认只做离线检查，以下为独立可选参数。

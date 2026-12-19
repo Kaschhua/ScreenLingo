@@ -72,13 +72,18 @@ internal sealed partial class StudyBook(string path)
         PRAGMA user_version=1;
         """;
 
-    internal BookmarkState[] Lookup(Bookmark[] items)
+    internal BookmarkState[] Lookup(Bookmark[] items) => LookupWithMastery(items).States;
+
+    internal (BookmarkState[] States, bool[] Mastered) LookupWithMastery(Bookmark[] items)
     {
         var states = new BookmarkState[items.Length];
-        if (!File.Exists(path)) return states;
+        var mastered = new bool[items.Length];
+        if (!File.Exists(path)) return (states, mastered);
         using var db = Open(false);
         using var cmd = db.CreateCommand();
-        if (Version(cmd) == 0) return states;
+        long version = Version(cmd);
+        if (version == 0) return (states, mastered);
+        string level = version >= 2 ? "t.Mastery" : "0";
         for (int i = 0; i < items.Length; i++)
         {
             var item = items[i];
@@ -89,14 +94,15 @@ internal sealed partial class StudyBook(string path)
             // Table names come only from the two fixed model types.
             cmd.CommandText = $"""
                 SELECT EXISTS(SELECT 1 FROM {item.Table}Examples e
-                    WHERE e.EntryId=t.Id AND Original=$original AND Fragment=$fragment)
+                    WHERE e.EntryId=t.Id AND Original=$original AND Fragment=$fragment), {level}
                 FROM {item.Table} t WHERE IdentityKey=$key
                 """;
-            states[i] = cmd.ExecuteScalar() switch {
-                null => BookmarkState.New, 0L => BookmarkState.OtherExample, _ => BookmarkState.Saved
-            };
+            using var row = cmd.ExecuteReader();
+            if (!row.Read()) continue;
+            states[i] = row.GetBoolean(0) ? BookmarkState.Saved : BookmarkState.OtherExample;
+            mastered[i] = row.GetInt32(1) == 2;
         }
-        return states;
+        return (states, mastered);
     }
 
     internal void Save(Bookmark item)

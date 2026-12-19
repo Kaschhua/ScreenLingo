@@ -5,6 +5,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Threading;
 using ScreenLingo.Study;
+using ScreenLingo.Engine;
 
 namespace ScreenLingo.Checks;
 
@@ -89,11 +90,67 @@ internal static partial class Program
                 await Ready();
                 save("library-dark", 340, 470);
                 ui.Close();
+                await CheckMastery(w, save);
                 Console.WriteLine("PASS library tabs, details, scroll, fold, empty state, dark and return");
             }
             finally { frame.Continue = false; }
         });
         Dispatcher.PushFrame(frame);
         test.Task.Unwrap().GetAwaiter().GetResult();
+    }
+
+    private static async Task CheckMastery(MainWindow w, Action<string,int,int> save)
+    {
+        var view = w.LessonContent;
+        var book = view.Book;
+        var grammar = book.Browse(true,0).Entries.Single(x => x.Name == Details.Grammar[0].Pattern);
+        book.Edit(grammar, 2, "已掌握");
+        var prefs = new ScreenLingo.Desktop.Preferences { Study=true, HasBasics=true, Theme="dark",
+            FoldMasteredGrammar=true, FoldMasteredWords=true };
+        Assert(w.Commit(prefs,null,false) == null, "apply mastery");
+        await view.ReadBookmarksAsync();
+        Assert(view.MasteredGrammarExpander.Header.Equals("已掌握的语法（1）") &&
+            view.MasteredWordExpander.Header.Equals("已掌握的词汇（1）") &&
+            view.GrammarTitle.Visibility == Visibility.Collapsed && view.BasicGrammarRows.Children.Count > 0 &&
+            view.BasicWordRows.Children.Count == 0 && view.WordRows.Children.Count > 0 &&
+            !view.MasteredWordExpander.IsExpanded && !view.MasteredGrammarExpander.IsExpanded, "mastered takes precedence");
+        w.Scroll.ScrollToTop();
+        view.BasicGrammarExpander.IsExpanded = false;
+        save("mastery-folded",440,900);
+        view.MasteredGrammarExpander.IsExpanded = view.MasteredWordExpander.IsExpanded = true;
+        view.Present(Sample, Details, prefs);
+        await view.ReadBookmarksAsync();
+        Assert(view.MasteredGrammarExpander.IsExpanded && view.MasteredWordExpander.IsExpanded &&
+            view.MasteredGrammarRows.Children.OfType<Border>().Any(), "manual open and grammar example");
+        save("mastery-expanded",360,1180);
+        view.Present(Sample, Details, prefs with { FoldMasteredWords=false });
+        Assert(view.BasicWordRows.Children.Count > 0 && view.MasteredWordRows.Children.Count == 0 &&
+            view.MasteredGrammarRows.Children.Count > 0, "grammar only");
+        view.Present(Sample, Details, prefs with { FoldMasteredGrammar=false, HasBasics=false });
+        Assert(view.MasteredWordRows.Children.Count > 0 && view.MasteredGrammarRows.Children.Count == 0 &&
+            view.GrammarRows.Children.OfType<DockPanel>().Count() == 2, "words only for beginner");
+        var word = book.Browse(false,0,new(Level:2)).Entries.Single();
+        var restore = book.Delete(word);
+        await view.ReadBookmarksAsync();
+        Assert(view.MasteredWordRows.Children.Count == 0, "delete unfolds");
+        restore();
+        await view.ReadBookmarksAsync();
+        Assert(view.MasteredWordRows.Children.Count > 0, "undo refolds");
+        book.Edit(word,1,"熟悉");
+        await view.ReadBookmarksAsync();
+        Assert(view.MasteredWordRows.Children.Count == 0, "familiar stays visible");
+        var fresh = new ScreenLingo.Views.LessonView { Book = book };
+        w.SentenceRows.Children.Add(new Border { Child = fresh });
+        var next = Sample with { Source = "明日は雨が降りそうです。", Zh = "明天好像要下雨。" };
+        fresh.AsSentence(2,next);
+        fresh.Present(next,new Lesson([], [Details.Grammar[0]], []),prefs);
+        await fresh.ReadBookmarksAsync();
+        var star = fresh.MasteredGrammarRows.Children.OfType<DockPanel>().Single().Children.OfType<Button>().Single();
+        Assert(star.Content.ToString()!.Contains("追加例句") && fresh.GrammarSection.Visibility == Visibility.Visible,
+            "new sentence can append a mastered grammar example");
+        w.SentenceRows.Children.Clear();
+        Assert(w.Commit(prefs with { FoldMasteredGrammar=false,FoldMasteredWords=false },null,false) == null, "restore defaults");
+        view.BasicGrammarExpander.IsExpanded = view.BasicWordExpander.IsExpanded = true;
+        Console.WriteLine("PASS mastery groups, fallback, delete, undo, paragraph and manual expansion");
     }
 }

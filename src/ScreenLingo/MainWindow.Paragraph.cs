@@ -54,7 +54,7 @@ public partial class MainWindow
             if (create || redraw)
             {
                 view.SetSize(_prefs.TextSize);
-                view.Present(pair, note, _prefs.HasBasics);
+                view.Present(pair, note, _prefs);
             }
             if (!study) continue;
             hasReadings |= view.ShowReadings.Visibility == Visibility.Visible;

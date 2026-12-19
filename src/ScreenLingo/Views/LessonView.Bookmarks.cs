@@ -68,29 +68,46 @@ public partial class LessonView
         button.IsEnabled = true;
     }
 
-    private async void RefreshBookmarks()
+    private void RefreshBookmarks()
+    {
+        if (IsLoaded) _ = ReadBookmarksAsync();
+        else ++_generation;
+    }
+
+    private void ApplyMastery(bool[] flags)
+    {
+        bool changed = !_mastered.SequenceEqual(flags) && (_mastered.Contains(true) || flags.Contains(true));
+        _mastered = flags;
+        if (changed && (_foldGrammar || _foldWords) && _translation != null)
+            RenderRows(_translation, _lesson);
+    }
+
+    internal async Task ReadBookmarksAsync()
     {
         int generation = ++_generation;
-        if (!IsLoaded || _buttons.Count == 0) return;
+        if (_buttons.Count == 0) return;
         var items = _buttons.Select(x => x.Item).ToArray();
+        var book = Book;
         try
         {
-            var states = await Task.Run(() => Book.Lookup(items));
+            var (states, mastered) = await Task.Run(() => book.LookupWithMastery(items));
             if (generation != _generation) return;
+            ApplyMastery(mastered);
             for (int i = 0; i < states.Length; i++)
                 SetState(_buttons[i].Button, items[i], states[i]);
         }
-        catch (Exception ex) when (StorageError(ex))
+        catch (Exception ex) when (StorageError(ex) || ex is InvalidCastException)
         {
-            if (generation == _generation)
-                foreach (var row in _buttons) Retry(row.Button, ex);
+            if (generation != _generation) return;
+            ApplyMastery([]);
+            foreach (var row in _buttons) Retry(row.Button, ex);
         }
     }
 
     private async Task SaveBookmark(Button button, Bookmark item)
     {
         if (!Book.Exists && MessageBox.Show(Window.GetWindow(this),
-            "收藏会将本句原文、译文和所选讲解保存在本机学习本中，不保存截图。当前版本暂不支持删除。继续吗？",
+            "收藏会将本句原文、译文和所选讲解保存在本机学习本中，不保存截图。可在学习本中移除。继续吗？",
             "收藏到学习本", MessageBoxButton.OKCancel, MessageBoxImage.Information) != MessageBoxResult.OK) return;
         button.IsEnabled = false;
         button.Content = "…";

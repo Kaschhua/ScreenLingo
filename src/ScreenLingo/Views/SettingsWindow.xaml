@@ -167,7 +167,7 @@
                         <StackPanel>
                             <TextBlock Text="小白" FontWeight="SemiBold"/>
                             <TextBlock x:Name="BeginnerNote" Style="{StaticResource Note}" Margin="0,4,0,0"
-                                       Text="展开全部语法和词汇，从基础用法开始看。"/>
+                                       Text="展开基础语法和词汇，从基础用法开始看。"/>
                         </StackPanel>
                     </RadioButton>
                     <RadioButton x:Name="HasBasics" Style="{StaticResource LearningChoice}" Margin="0,10,0,0"
@@ -178,6 +178,10 @@
                                        Text="只折叠明显基础且没有特殊用法的语法和词汇，随时可以展开。模型拿不准的内容会直接显示。"/>
                         </StackPanel>
                     </RadioButton>
+                    <TextBlock Text="学习本联动" Style="{StaticResource Caption}"/>
+                    <CheckBox x:Name="FoldMasteredWords" Content="折叠已掌握的词汇" Margin="0,4,0,10"/>
+                    <CheckBox x:Name="FoldMasteredGrammar" Content="折叠已掌握的语法" Margin="0,0,0,8"/>
+                    <TextBlock Style="{StaticResource Note}" Text="仅匹配本机学习本。已掌握的内容可随时展开，不会重复出现在基础分组中。"/>
                     <TextBlock Text="保存后" Style="{StaticResource Caption}"/>
                     <TextBlock Style="{StaticResource Note}" Text="当前讲解会立即调整显示，无需重新请求。下次生成讲解时，模型会参考你选择的水平。"/>
                 </StackPanel>

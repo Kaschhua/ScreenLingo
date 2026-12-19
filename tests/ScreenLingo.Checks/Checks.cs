@@ -90,12 +90,14 @@ internal static partial class Program
         var store = new PreferenceStore(path);
         var settings = new Preferences { Provider="openai", Theme="dark", FrameStyle="bookmark", TextSize=25,
             Study=true, FixedSelection=true, HasBasics=true, Topmost=false, ShowReadings=false, Language="ja",
+            FoldMasteredWords=true, FoldMasteredGrammar=true,
             SelectShortcut="Ctrl+Shift+G", TranslateShortcut="Alt+Shift+F4",
             Placement=new SavedPlacement("left", 120, 10, 445, 720, false) };
         store.Save(settings);
         Assert(store.Load(out var warning) == settings && warning == null, "settings round trip");
         File.WriteAllText(path, """{"Provider":"deepseek","Language":"ja","Study":true,"Theme":"light"}""");
         var v11 = store.Load(out warning);
+        Assert(!v11.FoldMasteredGrammar && !v11.FoldMasteredWords, "old profiles do not fold mastered items");
         Assert(warning == null && !v11.FixedSelection && v11.FrameStyle == "star" && !v11.HasBasics && v11.Study && v11.Provider == "deepseek" && v11.Language == "ja",
             "M1.1 defaults to beginner without provider change");
         Assert((settings with { FrameStyle = "legacy" }).Validate().FrameStyle == "star", "unknown frame style");
@@ -310,7 +312,11 @@ internal static partial class Program
             && dialog.Test.Visibility == Visibility.Collapsed, "beginner default");
         Page("learning-default");
         dialog.HasBasics.IsChecked = true;
+        dialog.FoldMasteredGrammar.IsChecked = true;
+        dialog.FoldMasteredWords.IsChecked = true;
+        Page("mastery-settings");
         dialog.Save.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Assert(saved is { FoldMasteredWords: true, FoldMasteredGrammar: true }, "saved mastery options");
         Assert(saved?.HasBasics == true && saved.Provider == "cli" && typed == null && !forget, "learning preference only");
         dialog.ServiceTab.IsChecked = true;
         dialog.OpenAI.IsChecked = true;

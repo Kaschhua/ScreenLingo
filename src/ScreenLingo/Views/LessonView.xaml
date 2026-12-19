@@ -118,12 +118,18 @@
                 <Expander x:Name="BasicGrammarExpander" Style="{StaticResource Basics}" Visibility="Collapsed">
                     <StackPanel x:Name="BasicGrammarRows" />
                 </Expander>
+                <Expander x:Name="MasteredGrammarExpander" Style="{StaticResource Basics}" Visibility="Collapsed">
+                    <StackPanel x:Name="MasteredGrammarRows" />
+                </Expander>
             </StackPanel>
             <StackPanel x:Name="WordSection" Style="{StaticResource Section}" Visibility="Collapsed">
                 <TextBlock x:Name="WordTitle" Text="重点词汇" FontWeight="SemiBold" />
                 <StackPanel x:Name="WordRows" />
                 <Expander x:Name="BasicWordExpander" Style="{StaticResource Basics}" Visibility="Collapsed">
                     <StackPanel x:Name="BasicWordRows" />
+                </Expander>
+                <Expander x:Name="MasteredWordExpander" Style="{StaticResource Basics}" Visibility="Collapsed">
+                    <StackPanel x:Name="MasteredWordRows" />
                 </Expander>
             </StackPanel>
         </StackPanel>
