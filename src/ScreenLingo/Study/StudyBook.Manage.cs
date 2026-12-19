@@ -19,17 +19,24 @@ internal sealed partial class StudyBook
         if (version == 0) throw new InvalidDataException("学习本已变化，请重新打开。");
         if (version == 1)
         {
-            cmd.CommandText = """
+            Recovery(Snapshot(cmd), "BeforeUpgrade");
+            Upgrade(cmd);
+        }
+        change(cmd);
+        tx.Commit();
+        DailyBackup();
+    }
+
+    private static void Upgrade(SqliteCommand cmd)
+    {
+        cmd.CommandText = """
                 ALTER TABLE Vocabulary ADD COLUMN Mastery INTEGER NOT NULL DEFAULT 0 CHECK(Mastery BETWEEN 0 AND 2);
                 ALTER TABLE Vocabulary ADD COLUMN Memo TEXT NOT NULL DEFAULT '';
                 ALTER TABLE Grammar ADD COLUMN Mastery INTEGER NOT NULL DEFAULT 0 CHECK(Mastery BETWEEN 0 AND 2);
                 ALTER TABLE Grammar ADD COLUMN Memo TEXT NOT NULL DEFAULT '';
                 PRAGMA user_version=2;
                 """;
-            cmd.ExecuteNonQuery();
-        }
-        change(cmd);
-        tx.Commit();
+        cmd.ExecuteNonQuery();
     }
 
     private static void Target(SqliteCommand cmd, Entry entry)

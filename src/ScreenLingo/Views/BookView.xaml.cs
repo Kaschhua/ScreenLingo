@@ -25,6 +25,7 @@ public partial class BookView : UserControl
     {
         InitializeComponent();
         SetupManagement();
+        Transfer.Exit += CloseTransfer;
         Loaded += (_, _) => LessonView.Saved += OnSaved;
         Unloaded += (_, _) => LessonView.Saved -= OnSaved;
     }
@@ -45,10 +46,32 @@ public partial class BookView : UserControl
         LoadPage();
     }
 
+    private void OpenTransfer(object sender, RoutedEventArgs e)
+    {
+        _debounce.Stop();
+        BookContent.Visibility = Visibility.Collapsed;
+        Transfer.Open(_book, Grammar, new BookFilter(Search.Text, _level - 1, Languages[_language], _order));
+    }
+
+    private void CloseTransfer()
+    {
+        Transfer.Hide();
+        BookContent.Visibility = Visibility.Visible;
+        ManageData.Focus();
+        if (Transfer.Imported)
+        {
+            EndUndo();
+            Reset(this, new RoutedEventArgs());
+        }
+        else LoadPage();
+    }
+
     internal bool Close()
     {
         if (Visibility != Visibility.Visible) return true;
         if (!CanLeave()) return false;
+        Transfer.Hide();
+        BookContent.Visibility = Visibility.Visible;
         EndUndo();
         _debounce.Stop();
         ++_revision;
@@ -65,6 +88,7 @@ public partial class BookView : UserControl
     internal void Back()
     {
         if (!CanLeave()) return;
+        if (Transfer.Visibility == Visibility.Visible) { Transfer.Back(); return; }
         if (_entry == null) { Close(); return; }
         ++_revision;
         _entry = null;
@@ -91,6 +115,7 @@ public partial class BookView : UserControl
 
     private void SetDetail(bool detail)
     {
+        ManageData.Visibility = detail ? Visibility.Collapsed : Visibility.Visible;
         Title.Text = detail ? (Grammar ? "语法详情" : "单词详情") : "学习本";
         Return.Content = detail ? "← 列表" : "← 翻译";
         CloseBook.Visibility = DetailScroll.Visibility = detail ? Visibility.Visible : Visibility.Collapsed;

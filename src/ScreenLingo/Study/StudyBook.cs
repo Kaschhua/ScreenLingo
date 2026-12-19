@@ -20,8 +20,9 @@ internal sealed record Bookmark(Translation Sentence, Word? Word, GrammarPoint? 
     internal string Fragment => Word?.Surface ?? Grammar!.Quote;
     private static string Normalize(string value) => value.Trim().Normalize(NormalizationForm.FormKC);
     // Keep case and internal spaces: US and us, or different English phrases, can differ.
-    internal string Key => JsonSerializer.Serialize(new[] {
-        Sentence.Lang, Normalize(Name), Normalize(Word?.Reading ?? ""), Normalize(Word?.Pos ?? "")
+    internal string Key => Identity(Sentence.Lang, Name, Word?.Reading ?? "", Word?.Pos ?? "");
+    internal static string Identity(string language, string name, string reading, string pos) => JsonSerializer.Serialize(new[] {
+        language, Normalize(name), Normalize(reading), Normalize(pos)
     });
     internal string Table => Word == null ? "Grammar" : "Vocabulary";
 }
@@ -150,7 +151,8 @@ internal sealed partial class StudyBook(string path)
                 ON CONFLICT(EntryId,Original,Fragment) DO NOTHING;
                 """;
         }
-        cmd.ExecuteNonQuery();
+        int changed = cmd.ExecuteNonQuery();
         tx.Commit();
+        if (changed > 0) DailyBackup();
     }
 }

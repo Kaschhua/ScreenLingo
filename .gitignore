@@ -24,3 +24,7 @@ artifacts/
 *.sqlite-*
 *.sqlite3
 *.sqlite3-*
+Backups/
+ScreenLingo-Backup-*.json
+ScreenLingo-*.csv
+ScreenLingo-*.tsv

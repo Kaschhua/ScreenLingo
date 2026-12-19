@@ -69,6 +69,7 @@ internal static partial class Program
             throw new ArgumentException("Use no arguments, --live, --lesson-live, --paragraph-live, --connection, --vault, --desktop, --selection-desktop, --paragraph-desktop or --preview.");
         CheckModels();
         CheckStudyBook();
+        CheckTransfer();
         CheckParagraph().GetAwaiter().GetResult();
         CheckRetryCancellation().GetAwaiter().GetResult();
         CheckFrameBounds();

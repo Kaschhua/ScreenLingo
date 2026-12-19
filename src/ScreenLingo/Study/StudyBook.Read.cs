@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.IO;
+using Microsoft.Data.Sqlite;
 
 namespace ScreenLingo.Study;
 
@@ -21,6 +22,11 @@ internal sealed partial class StudyBook
         using var tx = db.BeginTransaction(deferred: true);
         using var cmd = db.CreateCommand();
         cmd.Transaction = tx;
+        return Browse(cmd, grammar, page, filter);
+    }
+
+    private static BookPage Browse(SqliteCommand cmd, bool grammar, int? page, BookFilter? filter)
+    {
         long version = Version(cmd);
         if (version == 0) return new(0, 0, []);
         cmd.CommandText = "SELECT count(*) FROM Vocabulary";
@@ -29,7 +35,7 @@ internal sealed partial class StudyBook
         long points = (long)cmd.ExecuteScalar()!;
         string table = grammar ? "Grammar" : "Vocabulary";
         string fields = grammar
-            ? "Canonical, '', '', (SELECT Note FROM GrammarExamples WHERE EntryId=t.Id ORDER BY Id DESC LIMIT 1)"
+            ? "Canonical, '', '', (SELECT Note FROM GrammarExamples WHERE EntryId=t.Id ORDER BY CreatedAt DESC, Id DESC LIMIT 1)"
             : "Lemma, Reading, Pos, Meaning";
         filter ??= new();
         string level = version == 1 ? "0" : "t.Mastery";
@@ -48,15 +54,15 @@ internal sealed partial class StudyBook
         cmd.Parameters.AddWithValue("$level", filter.Level);
         cmd.CommandText = "SELECT count(*) " + where;
         long matches = (long)cmd.ExecuteScalar()!;
-        string order = filter.Order switch { 1 => "t.Id ASC", 2 => "ExampleCount DESC, t.Id DESC", _ => "t.Id DESC" };
+        string order = filter.Order switch { 1 => "t.CreatedAt, t.Id", 2 => "ExampleCount DESC, t.CreatedAt DESC, t.Id DESC", _ => "t.CreatedAt DESC, t.Id DESC" };
         cmd.CommandText = $"""
             SELECT Id, Language, {fields},
                 (SELECT count(*) FROM {table}Examples WHERE EntryId=t.Id) AS ExampleCount,
                 date(CreatedAt,'localtime'), IdentityKey, {level}, {memo}
             {where} ORDER BY {order} LIMIT $limit OFFSET $offset
             """;
-        cmd.Parameters.AddWithValue("$limit", PageSize);
-        cmd.Parameters.AddWithValue("$offset", (long)page * PageSize);
+        cmd.Parameters.AddWithValue("$limit", page == null ? -1 : PageSize);
+        cmd.Parameters.AddWithValue("$offset", (long)(page ?? 0) * PageSize);
         using var rows = cmd.ExecuteReader();
         List<Entry> entries = [];
         while (rows.Read())
@@ -75,7 +81,7 @@ internal sealed partial class StudyBook
         string table = entry.Grammar ? "GrammarExamples" : "VocabularyExamples";
         cmd.CommandText = $"""
             SELECT Original, Translation, Fragment, {fields}, date(CreatedAt,'localtime')
-            FROM {table} WHERE EntryId=$id ORDER BY Id DESC
+            FROM {table} WHERE EntryId=$id ORDER BY CreatedAt DESC, Id DESC
             """;
         cmd.Parameters.AddWithValue("$id", entry.Id);
         using var rows = cmd.ExecuteReader();

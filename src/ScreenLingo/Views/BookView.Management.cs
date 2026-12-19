@@ -24,7 +24,7 @@ public partial class BookView
 
     internal bool CanLeave()
     {
-        if (_writing || _prompting) return false;
+        if (_writing || _prompting || Transfer.Busy) return false;
         if (!_unsaved) return true;
         _prompting = true;
         try
