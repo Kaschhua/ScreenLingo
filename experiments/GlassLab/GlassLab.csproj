@@ -11,11 +11,5 @@
     <Product>译读 · 玻璃实验室</Product>
     <Version>0.2.0</Version>
   </PropertyGroup>
-  <ItemGroup>
-    <None Include="obj/native/GlassBackdrop.dll" Link="GlassBackdrop.dll"
-          CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest"/>
-  </ItemGroup>
-  <Target Name="BuildGlass" BeforeTargets="PrepareForBuild" Inputs="Backdrop.cpp;Native.cmd" Outputs="obj/native/GlassBackdrop.dll">
-    <Exec Command="call Native.cmd"/>
-  </Target>
+  <Import Project="../../src/GlassBackdrop/GlassBackdrop.targets"/>
 </Project>

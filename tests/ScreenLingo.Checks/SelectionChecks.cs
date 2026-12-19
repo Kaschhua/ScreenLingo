@@ -22,7 +22,7 @@ internal static partial class Program
     [System.Runtime.InteropServices.DllImport("user32.dll")]
     private static extern nint SendMessage(nint hwnd, uint msg, nint wParam, nint lParam);
 
-    // Exercise the actual picker and capture path. Only the local red test surface is sampled.
+    // Exercise the actual picker and capture path over local color and stripe markers.
     private static void SelectionDesktop()
     {
         var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
@@ -32,10 +32,11 @@ internal static partial class Program
         var store = new PreferenceStore(Path.Combine(Directory.CreateDirectory("artifacts/checks").FullName,
             "selection-test.json"));
         store.Save(new Preferences { SelectShortcut = "Ctrl+Alt+Shift+F8", TranslateShortcut = "Ctrl+Alt+Shift+F9",
-            FloatingCards = true, Topmost = false });
+            Topmost = false });
         var engine = new FakeEngine();
         var session = new ReadingSession(engine);
-        var owner = new MainWindow(session, store);
+        var owner = new MainWindow(session, store, previewMist:true);
+        owner.LessonContent.Book = new Study.StudyBook(Path.Combine("artifacts","checks","mist-test.db"));
         Exception? error = null;
         using var timeout = new Timer(_ => Environment.Exit(2), null, 25000, Timeout.Infinite);
         target.Loaded += async (_, _) =>
@@ -47,6 +48,7 @@ internal static partial class Program
                 if (secondary.Device != null)
                     WindowPlacement.Restore(owner, new SavedPlacement(secondary.Device, 30, 40, 425, 595, false));
                 await Task.Delay(300);
+                Assert(owner.GlassVisible && !store.Load(out _).FloatingCards, "preview does not overwrite saved style");
                 Assert(owner.FixArea.IsChecked == false && !owner.Notice.IsVisible, "initial free mode and keys");
                 var point = target.PointToScreen(new Point(40,40));
                 const int pick = 0x77, run = 0x78;
@@ -169,6 +171,7 @@ internal static partial class Program
                 }
                 owner.FixArea.IsChecked = false;
                 await CheckOverlap(owner, target, probe, store);
+                await CheckMist(owner, target, probe, engine, session);
                 owner.FixArea.IsChecked = true;
                 probe.Close();
                 owner.Close();
@@ -176,7 +179,7 @@ internal static partial class Program
                 restored.Show();
                 Assert(restored.FixArea.IsChecked == true && !restored.ToggleFrame.IsVisible &&
                     restored.GoLabel.Text == "选择固定区域" && restored.Landscape.Visibility == Visibility.Collapsed &&
-                    store.Load(out _).CardTransparency == 80,
+                    store.Load(out _) is { MistTransparency:80, MistSoftness:75 },
                     "restart keeps mode and appearance only");
                 restored.FixArea.IsChecked = false;
                 restored.Close();
@@ -188,6 +191,61 @@ internal static partial class Program
         };
         app.Run(target);
         if (error != null) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(error).Throw();
+    }
+
+    private static async Task CheckMist(MainWindow owner, Window target, Window probe, FakeEngine engine, ReadingSession session)
+    {
+        var display = WindowPlacement.Capture(owner)!;
+        WindowPlacement.Restore(owner,display with { Left=30, Top=45, Width=410, Height=490 });
+        var pattern = new Canvas { Background = Brushes.Black };
+        for (int x=0;x<320;x+=6)
+        {
+            var stripe = new Border { Background=Brushes.White, Width=3, Height=220 };
+            Canvas.SetLeft(stripe,x);
+            pattern.Children.Add(stripe);
+        }
+        target.Content = pattern;
+        var pairs = ModelOutput.ParseTranslation(PairsJson);
+        engine.Translate = () => Task.FromResult(pairs);
+        engine.Explain = () => Task.FromResult(ModelOutput.ParseLesson(NotesJson, pairs));
+        await session.TranslateAsync([1],DateTime.Now);
+        owner.Study.IsChecked = true;
+        await Task.Delay(350);
+        var origin = owner.Scroll.PointToScreen(new Point(0,0));
+        Assert(SetWindowPos(new WindowInteropHelper(target).Handle,0,(int)origin.X-10,(int)origin.Y-10,0,0,0x15),
+            "align stripes without covering the reader");
+        await Task.Delay(200);
+        async Task<int> Range(FrameworkElement element, int x, int y, int width, bool exclude=false)
+        {
+            var pt=element.PointToScreen(new Point(x,y));
+            var local=target.PointFromScreen(pt);
+            Assert(local.X>=0 && local.X+width<target.ActualWidth && local.Y>=0 && local.Y+2<target.ActualHeight,
+                "only sample the test window");
+            var area=new Region((int)pt.X,(int)pt.Y,width,2);
+            var pixels=Pixels(await ScreenCapture.GrabAsync(exclude ? owner : probe,area,CancellationToken.None));
+            return pixels.Max(p=>p&255)-pixels.Min(p=>p&255);
+        }
+        var first=(Border)owner.SentenceRows.Children[0];
+        var second=(Border)owner.SentenceRows.Children[1];
+        Assert(await Range(first,3,35,10)<35, "blurred stripe pattern under the first card");
+        Assert(await Range(second,10,-5,36)>220, "clear gap between sentence cards");
+        Assert(await Range(first,3,35,20,true)>220, "screenshot excludes the blur itself");
+        await Task.Delay(180);
+        var lesson=(Views.LessonView)first.Child;
+        lesson.SentenceToggle.IsChecked=true;
+        await Task.Delay(280);
+        owner.Scroll.ScrollToVerticalOffset(60);
+        await Task.Delay(200);
+        Assert(owner.Scroll.VerticalOffset>40 && await Range(owner.Scroll,3,24,10)<35, "clipped expanded card remains blurred");
+        lesson.SentenceToggle.IsChecked=false;
+        owner.Scroll.ScrollToTop();
+        await Task.Delay(250);
+        Assert(await Range(second,10,-5,36)>220, "collapse restores transparent gap");
+        owner.OpenBook.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Assert(!owner.GlassVisible && owner.Library.Close(), "hide material inside the study book");
+        await Task.Delay(220);
+        Assert(owner.GlassVisible && await Range(first,3,35,10)<35, "restore glass on return");
+        Console.WriteLine("PASS native blur, clear gaps, pure stripe capture, expand, scroll, collapse and study book");
     }
 
     private static async Task CheckOverlap(MainWindow owner, Window target, Window probe, PreferenceStore store)
@@ -217,18 +275,21 @@ internal static partial class Program
                 dialog.LightStyle.IsChecked = true;
                 (floating ? dialog.FloatingStyle : dialog.DuskStyle).IsChecked = true;
                 dialog.Transparency.Value = 80;
+                dialog.Softness.Value = 75;
                 dialog.Save.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             });
             owner.Settings.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Assert(owner.Landscape.IsVisible == !floating, "live appearance switch");
             await Task.Delay(180);
+            Assert(owner.GlassVisible == floating, "native layer follows appearance");
             Assert(WindowFromPoint(xy) == hwnd, "reader really covers marker");
             var before = Pixels(await ScreenCapture.GrabAsync(probe,area,CancellationToken.None));
             Assert(before.Any(p => p != 0xff0000), "reader visible before exclusion");
             var captured = Pixels(await ScreenCapture.GrabAsync(owner,area,CancellationToken.None));
             Assert(captured.All(p => p == 0xff0000) && owner.IsVisible, "every pixel belongs to marker");
             await Task.Delay(150);
-            Assert(WindowFromPoint(xy) == hwnd, "reader returns above marker");
+            Assert(WindowFromPoint(xy) == hwnd, $"reader returns above marker, floating={floating}");
+            Assert(owner.GlassVisible == floating, $"material restored after capture, floating={floating}");
         }
         // Verify actual desktop composition, not just the brushes in the visual tree.
         var gap = owner.Scroll.PointToScreen(new Point(30,4));

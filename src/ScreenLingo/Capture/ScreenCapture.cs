@@ -107,7 +107,7 @@ public static class ScreenCapture
             int disabled = 1;
             DwmSetWindowAttribute(new WindowInteropHelper(window).Handle, DisableTransitions, ref disabled, 4);
             window.Hide();
-            if (IsWindowVisible(new WindowInteropHelper(window).Handle))
+            if (IsWindowVisible(new WindowInteropHelper(window).Handle) || window is MainWindow { GlassVisible:true })
             {
                 Dispose();
                 throw new InvalidOperationException("无法隐藏译读窗口，本次未截图。请移开窗口后重试。");

@@ -99,6 +99,8 @@ internal static partial class Program
             dialog.LightStyle.IsChecked = true;
             dialog.FloatingStyle.IsChecked = true;
             dialog.Transparency.Value = 70;
+            dialog.Softness.Value = 85;
+            dialog.ProtectText.IsChecked = true;
             dialog.FrameChoices.Children.OfType<RadioButton>().Single(b => b.Tag.Equals("badge")).IsChecked = true;
             dialog.SizeSlider.Value = 22;
             dialog.Save.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
@@ -113,7 +115,7 @@ internal static partial class Program
         var saved = store.Load(out var warning);
         Assert(warning == null && saved.Placement != null && saved.FixedSelection && saved.Study && saved.HasBasics && !saved.Topmost
             && !saved.ShowReadings && saved.Theme == "light" && saved.FrameStyle == "badge"
-            && saved.FloatingCards && saved.CardTransparency == 70 && saved.ProtectText, "saved preferences");
+            && saved.FloatingCards && saved.MistTransparency == 70 && saved.MistSoftness == 85 && saved.MistContrast, "saved preferences");
         var nextEngine = new FakeEngine();
         var nextSession = new ReadingSession(nextEngine);
         var next = new MainWindow(nextSession, store);

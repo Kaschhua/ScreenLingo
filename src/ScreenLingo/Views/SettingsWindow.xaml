@@ -211,18 +211,27 @@
                     <Border Style="{StaticResource Segmented}">
                         <UniformGrid Columns="2">
                             <RadioButton x:Name="DuskStyle" GroupName="readingWindow" Style="{StaticResource Tab}" Content="暮蓝 · 浮光卡片"/>
-                            <RadioButton x:Name="FloatingStyle" GroupName="readingWindow" Style="{StaticResource Tab}" Content="轻透 · 悬浮卡"/>
+                            <RadioButton x:Name="FloatingStyle" GroupName="readingWindow" Style="{StaticResource Tab}" Content="柔雾 · 玻璃卡片"/>
                         </UniformGrid>
                     </Border>
                     <StackPanel x:Name="GlassOptions" Margin="0,10,0,0" Visibility="Collapsed">
                         <DockPanel>
+                            <TextBlock DockPanel.Dock="Right" x:Name="SoftnessValue" FontWeight="SemiBold" Foreground="{DynamicResource Accent}"/>
+                            <TextBlock Text="背景柔化"/>
+                        </DockPanel>
+                        <Slider x:Name="Softness" Minimum="0" Maximum="100" TickFrequency="1" IsSnapToTickEnabled="True"
+                                Margin="0,6,0,8" SmallChange="1" LargeChange="10" AutomationProperties.Name="背景柔化"/>
+                        <DockPanel>
                             <TextBlock DockPanel.Dock="Right" x:Name="TransparencyValue" FontWeight="SemiBold" Foreground="{DynamicResource Accent}"/>
                             <TextBlock Text="卡片背景透明度"/>
                         </DockPanel>
-                        <Slider x:Name="Transparency" Minimum="0" Maximum="100" TickFrequency="5" IsSnapToTickEnabled="True"
-                                Margin="0,6,0,8" SmallChange="5" LargeChange="10" AutomationProperties.Name="卡片背景透明度"/>
-                        <CheckBox x:Name="ProtectText" Content="保留文字底色" Foreground="{DynamicResource Ink}" VerticalContentAlignment="Center"/>
-                        <TextBlock Style="{StaticResource Note}" Margin="0,5,0,0" Text="开启后会减弱透明效果，方便在复杂画面上阅读。文字本身不变淡。"/>
+                        <Slider x:Name="Transparency" Minimum="0" Maximum="100" TickFrequency="1" IsSnapToTickEnabled="True"
+                                Margin="0,6,0,8" SmallChange="1" LargeChange="10" AutomationProperties.Name="卡片背景透明度"/>
+                        <DockPanel>
+                            <Button x:Name="RestoreMist" Content="恢复柔雾预设" DockPanel.Dock="Right" Style="{StaticResource Flat}" Click="ResetMist"/>
+                            <CheckBox x:Name="ProtectText" Content="增强文字底色" Foreground="{DynamicResource Ink}" VerticalAlignment="Center" VerticalContentAlignment="Center"/>
+                        </DockPanel>
+                        <TextBlock Style="{StaticResource Note}" Margin="0,3,0,0" Text="柔化调至 0% 可关闭模糊。背景影响阅读时，可增强文字底色。"/>
                         <Border CornerRadius="11" Margin="0,10,0,0" Padding="16,12">
                             <Border.Background>
                                 <LinearGradientBrush StartPoint="0,0" EndPoint="1,0.35">
@@ -232,6 +241,7 @@
                             </Border.Background>
                             <Grid>
                                 <Viewbox Stretch="Fill" IsHitTestVisible="False">
+                                    <Viewbox.Effect><BlurEffect x:Name="PreviewBlur" Radius="0"/></Viewbox.Effect>
                                     <Canvas Width="360" Height="76">
                                         <Ellipse Canvas.Left="270" Canvas.Top="12" Width="35" Height="35" Fill="#FFF6CF"/>
                                         <Path Data="M0 51L46 30 90 52 153 33 221 53 255 44 296 53 360 18V76H0Z" Fill="#876A99"/>

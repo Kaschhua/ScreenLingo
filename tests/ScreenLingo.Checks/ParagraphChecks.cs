@@ -277,10 +277,10 @@ internal static partial class Program
         Save("floating-reading",410,793);
         Assert(w.Shell.Background is SolidColorBrush { Color.A: 0 } && w.FloatingStatus.Child == w.ReadingActions &&
             w.FloatingStatus.Visibility == Visibility.Visible, "transparent canvas and docked actions");
-        Assert(w.SingleCard.Background.Opacity < 1 && Row(0).Details.Visibility == Visibility.Visible &&
+        Assert(w.SingleCard.Background is DrawingBrush && Row(0).Details.Visibility == Visibility.Visible &&
             engine.Requests == 1 && engine.Explanations == 1, "preserve lesson and do not send more requests");
         PreviewFloatingCards(w,dir);
-        Assert(w.Commit(floating with { Theme="dark", CardTransparency=85 },null,false)==null, "dark cards");
+        Assert(w.Commit(floating with { Theme="dark", MistTransparency=85 },null,false)==null, "dark cards");
         Save("floating-dark",345,792);
         double Top(FrameworkElement e) => e.TranslatePoint(new Point(),w.ReaderPage).Y;
         Assert(Top(w.Go) >= Top(w.Study) + w.Study.ActualHeight && Top(w.FixArea) < Top(w.Go) &&

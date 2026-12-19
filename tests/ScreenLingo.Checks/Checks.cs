@@ -375,14 +375,19 @@ internal static partial class Program
         Page("theme");
         Assert(dialog.DuskStyle.IsChecked == true && dialog.GlassOptions.Visibility == Visibility.Collapsed, "opaque by default");
         dialog.FloatingStyle.IsChecked = true;
+        byte PreviewAlpha() => ((LinearGradientBrush)dialog.CardPreview.Background).GradientStops[1].Color.A;
+        Assert(dialog.Transparency.Value == 72 && dialog.Softness.Value == 80 && PreviewAlpha() is 71,
+            "lab soft mist default");
         dialog.Transparency.Value = 75;
-        Assert(dialog.ProtectText.IsChecked == true && dialog.CardPreview.Background.Opacity > .6, "readable preview");
-        dialog.ProtectText.IsChecked = false;
-        Assert(dialog.CardPreview.Background.Opacity == .25, "unprotected preview");
+        dialog.Softness.Value = 0;
+        Assert(PreviewAlpha() == 64 && dialog.PreviewBlur.Radius == 0, "unprotected preview");
         dialog.ProtectText.IsChecked = true;
+        Assert(PreviewAlpha() >= 178, "readable preview");
+        dialog.RestoreMist.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Assert(dialog.PreviewBlur.Radius > 0 && PreviewAlpha() == 71,"reset both sliders and contrast");
         Page("glass-settings");
         dialog.Save.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-        Assert(saved is { FloatingCards: true, CardTransparency: 75, ProtectText: true }, "save glass preferences");
+        Assert(saved is { FloatingCards: true, MistTransparency: 72, MistSoftness:80, MistContrast:false }, "save glass preferences");
         File.WriteAllBytes(Path.Combine(dir, "frame-small.png"), Render((FrameworkElement)dialog.Content,402,570));
         Assert(SettingsWindow.SampleImage("ja").Length > 300, "sample");
         dialog.Close();

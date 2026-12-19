@@ -34,6 +34,7 @@ public partial class MainWindow
             var handle = new WindowInteropHelper(this).Handle;
             HwndSource.FromHwnd(handle)?.AddHook(OnMessage);
             Palette.Apply(this, _prefs.Theme);
+            ApplyReadingWindow();
             if (_store == null) return;
             _keys = new GlobalHotkeys(handle, PickFromKeyboard, TranslateFromKeyboard);
             if (!_keys.TryApply(_prefs.SelectShortcut, _prefs.TranslateShortcut, out var conflict))
@@ -99,7 +100,7 @@ public partial class MainWindow
         _editing = true;
         try
         {
-            var dialog = new SettingsWindow(CurrentPreferences(), Commit) { Owner = this };
+            var dialog = new SettingsWindow(CurrentPreferences() with { FloatingCards = MistSelected }, Commit) { Owner = this };
             dialog.ShowDialog();
         }
         finally { _editing = false; }
@@ -148,6 +149,7 @@ public partial class MainWindow
         }
 
         _prefs = next;
+        _previewMist = false;
         _session.HasBasics = next.HasBasics;
         _needsConfirmation = false;
         Message(warning);

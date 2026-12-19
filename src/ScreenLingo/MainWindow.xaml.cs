@@ -31,16 +31,23 @@ public partial class MainWindow : Window
     private Translation? _shown;
     private Lesson? _shownNotes;
 
-    public MainWindow() : this(null, PreferenceStore.Default) { }
+    public MainWindow() : this(null, PreferenceStore.Default,
+        Array.IndexOf(Environment.GetCommandLineArgs(),"--mist") >= 0) { }
 
-    internal MainWindow(ReadingSession? session, PreferenceStore? store = null)
+    internal MainWindow(ReadingSession? session, PreferenceStore? store = null, bool previewMist = false)
     {
         _store = store;
         string? warning = null;
         _prefs = store?.Load(out warning) ?? new Preferences();
+        _previewMist = previewMist && !_prefs.FloatingCards;
         _session = session ?? new ReadingSession(_prefs.Engine());
         InitializeComponent();
         StateChanged += (_, _) => UpdateCaption();
+        MouseMove += (_,e) =>
+        {
+            if (MistSelected && SystemParameters.ClientAreaAnimation && ActualWidth > 0)
+                SetValue(LightPointProperty,new Point(e.GetPosition(this).X / ActualWidth,0));
+        };
         ReaderPage.SizeChanged += (_, _) => Languages.Visibility = VisibleIf(ReaderPage.ActualWidth >= 428);
         SetupReadingMotion();
         Library.Exit += () =>
@@ -48,7 +55,7 @@ public partial class MainWindow : Window
             ReaderPage.Visibility = Visibility.Visible;
             ApplyReadingWindow();
             RefreshBookCount();
-            Motion.Reveal(ReaderPage, -8, 0);
+            Motion.Reveal(ReaderPage, MistSelected ? 0 : -8, 0);
             OpenBook.Focus();
         };
         Scroll.SizeChanged += (_, e) => EmptyIcon.Visibility = VisibleIf(e.NewSize.Height >= 190);
@@ -71,7 +78,7 @@ public partial class MainWindow : Window
     {
         const int DisplayChanged = 0x7e;
         const int SettingChanged = 0x1a;
-        if (msg == SettingChanged && _prefs.Theme == "system")
+        if (msg == SettingChanged && (_prefs.Theme == "system" || MistSelected))
             _ = Dispatcher.InvokeAsync(RefreshStyle);
         if (msg == DisplayChanged)
         {
@@ -344,7 +351,7 @@ public partial class MainWindow : Window
                 LessonContent.Present(new Translation("", "", "other"), null);
             Chinese.Text = result.Zh;
             Scroll.ScrollToTop();
-            Motion.Reveal(ResultPanel, 10, 0);
+            Motion.Reveal(ResultPanel, MistSelected ? 0 : 10, 0);
         }
         bool study = _session.Study && !previous;
         bool paragraph = result.Sentences is { Length: > 1 };

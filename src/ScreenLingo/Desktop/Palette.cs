@@ -9,12 +9,22 @@ namespace ScreenLingo.Desktop;
 
 internal static class Palette
 {
-    internal static SolidColorBrush CardBrush(Window window, int transparency, bool protectText)
+    internal static LinearGradientBrush MistBrush(Window window, int transparency, bool protectText, bool toolbar = false)
     {
-        var brush = ((SolidColorBrush)window.Resources["Surface"]).Clone();
-        // Keep a minimum of 60% backing under protected text. Never fade the glyphs.
-        // A zero-alpha layered pixel passes clicks to the window behind the sentence.
-        brush.Opacity = Math.Max(1d / 255, 1 - transparency * (protectText ? .004 : .01));
+        bool dark = window.Resources["FrameNight"] is true;
+        var color = dark ? Color.FromRgb(20,24,46) : Color.FromRgb(240,238,255);
+        double density = 1 - transparency * (protectText ? .004 : .01);
+        double strength = Math.Min(1,density/.5);
+        double alpha = density + (toolbar ? strength*(1-density)*.16 : 0);
+        double edge = (1-alpha)*strength;
+        // A minimum of one alpha step keeps the sentence clickable at 100%.
+        Color Stop(double a) => Color.FromArgb((byte)Math.Clamp(Math.Round(a*255),1,255),color.R,color.G,color.B);
+        var brush = new LinearGradientBrush
+        {
+            StartPoint=new Point(0,0), EndPoint=new Point(.88,1),
+            GradientStops={ new GradientStop(Stop(alpha + edge*.12),0),
+                new GradientStop(Stop(alpha),.48), new GradientStop(Stop(alpha+edge*.06),1) }
+        };
         brush.Freeze();
         return brush;
     }
@@ -43,6 +53,8 @@ internal static class Palette
         Set("Surface", "#FFFFFF", "#242A48");
         Set("Ink", "#22294E", "#F2F3FF");
         Set("Muted", "#525E82", "#B3BFE3");
+        Set("MistMuted", "#34405B", "#D8E4FF");
+        Set("MistEdge", "#A4FFFFFF", "#61CFDFFF");
         Set("Accent", "#5049BA", "#B9B4FF");
         Set("Primary", "#4B47BB", "#C1BAFA");
         Set("OnPrimary", "#FFFFFF", "#231D54");

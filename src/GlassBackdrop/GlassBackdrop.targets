@@ -1,0 +1,12 @@
+<Project>
+  <ItemGroup>
+    <Compile Include="$(MSBuildThisFileDirectory)GlassLayer.cs" Link="GlassLayer.cs"/>
+    <None Include="obj/native/GlassBackdrop.dll" Link="GlassBackdrop.dll"
+          CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest"/>
+  </ItemGroup>
+  <Target Name="BuildGlass" BeforeTargets="PrepareForBuild"
+          Inputs="$(MSBuildThisFileDirectory)Backdrop.cpp;$(MSBuildThisFileDirectory)Native.cmd"
+          Outputs="obj/native/GlassBackdrop.dll">
+    <Exec Command="call &quot;$(MSBuildThisFileDirectory)Native.cmd&quot;"/>
+  </Target>
+</Project>

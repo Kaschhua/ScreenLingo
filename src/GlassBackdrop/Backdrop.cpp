@@ -57,7 +57,7 @@ struct Filter : winrt::implements<Filter, ge::IGraphicsEffect, ge::IGraphicsEffe
     }
 };
 
-struct Pane { int x, y, width, height, radius; };
+struct Pane { int x, y, width, height, radius, clipTop, clipBottom; };
 
 struct Backdrop {
     HWND surface{};
@@ -79,6 +79,7 @@ struct Backdrop {
             0,0,0,0,nullptr,nullptr,GetModuleHandleW(nullptr),nullptr);
         if (!surface) winrt::throw_last_error();
         BOOL enabled = TRUE;
+        DwmSetWindowAttribute(surface,DWMWA_TRANSITIONS_FORCEDISABLED,&enabled,sizeof(enabled));
         check_hresult(DwmSetWindowAttribute(surface,DWMWA_USE_HOSTBACKDROPBRUSH,&enabled,sizeof(enabled)));
         compositor = wc::Compositor();
         auto desktop = compositor.as<ABI::Windows::UI::Composition::Desktop::ICompositorDesktopInterop>();
@@ -121,19 +122,32 @@ extern "C" __declspec(dllexport) HRESULT CreateGlass(Backdrop** result) noexcept
 }
 extern "C" __declspec(dllexport) void DestroyGlass(Backdrop* glass) noexcept { delete glass; }
 extern "C" __declspec(dllexport) void HideGlass(Backdrop* glass) noexcept { ShowWindow(glass->surface,SW_HIDE); }
+extern "C" __declspec(dllexport) BOOL GlassVisible(Backdrop* glass) noexcept { return IsWindowVisible(glass->surface); }
 
-extern "C" __declspec(dllexport) HRESULT PlaceGlass(Backdrop* glass, HWND front,
+extern "C" __declspec(dllexport) HRESULT PlaceGlassClipped(Backdrop* glass, HWND front,
     Pane* panes, int count, float sigma, float saturation) noexcept {
     try {
         RECT bounds{};
         if (!GetWindowRect(front,&bounds)) winrt::throw_last_error();
         glass->material(sigma,saturation);
         HRGN mask = CreateRectRgn(0,0,0,0);
+        if (!mask) return E_OUTOFMEMORY;
         for (int i=0; i<count; ++i) {
             auto p = panes[i];
             HRGN part = CreateRoundRectRgn(p.x,p.y,p.x+p.width+1,p.y+p.height+1,2*p.radius,2*p.radius);
-            CombineRgn(mask,mask,part,RGN_OR);
+            if (!part) { DeleteObject(mask); return E_OUTOFMEMORY; }
+            // Intersect after rounding. A partially scrolled card has a straight cut edge.
+            if (p.y < p.clipTop || p.y+p.height > p.clipBottom) {
+                HRGN viewport = CreateRectRgn(p.x,p.clipTop,p.x+p.width,p.clipBottom);
+                if (!viewport || CombineRgn(part,part,viewport,RGN_AND)==ERROR) {
+                    if (viewport) DeleteObject(viewport);
+                    DeleteObject(part); DeleteObject(mask); return E_FAIL;
+                }
+                DeleteObject(viewport);
+            }
+            int ok=CombineRgn(mask,mask,part,RGN_OR);
             DeleteObject(part);
+            if (ok==ERROR) { DeleteObject(mask); return E_FAIL; }
         }
         if (!SetWindowRgn(glass->surface,mask,FALSE)) { DeleteObject(mask); return E_FAIL; }
         if (!SetWindowPos(glass->surface,front,bounds.left,bounds.top,

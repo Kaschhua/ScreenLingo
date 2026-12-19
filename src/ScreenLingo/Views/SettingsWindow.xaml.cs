@@ -59,13 +59,15 @@ internal partial class SettingsWindow : Window
         RunKey.Text = current.TranslateShortcut;
         SizeSlider.Value = current.TextSize;
         (current.FloatingCards ? FloatingStyle : DuskStyle).IsChecked = true;
-        Transparency.Value = current.CardTransparency;
-        ProtectText.IsChecked = current.ProtectText;
+        Transparency.Value = current.MistTransparency;
+        Softness.Value = current.MistSoftness;
+        ProtectText.IsChecked = current.MistContrast;
         FloatingStyle.Checked += (_, _) => PreviewCards();
         FloatingStyle.Unchecked += (_, _) => PreviewCards();
         ProtectText.Checked += (_, _) => PreviewCards();
         ProtectText.Unchecked += (_, _) => PreviewCards();
         Transparency.ValueChanged += (_, _) => PreviewCards();
+        Softness.ValueChanged += (_, _) => PreviewCards();
         var frames = FrameChoices.Children.OfType<RadioButton>();
         (frames.FirstOrDefault(b => Equals(b.Tag, current.FrameStyle)) ?? frames.First()).IsChecked = true;
         (current.Theme switch { "light" => LightStyle, "dark" => DarkStyle, _ => SystemStyle }).IsChecked = true;
@@ -96,7 +98,16 @@ internal partial class SettingsWindow : Window
     {
         GlassOptions.Visibility = FloatingStyle.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
         TransparencyValue.Text = $"{Transparency.Value:0}%";
-        CardPreview.Background = Palette.CardBrush(this, (int)Transparency.Value, ProtectText.IsChecked == true);
+        SoftnessValue.Text = $"{Softness.Value:0}%";
+        PreviewBlur.Radius = Softness.Value * .18;
+        CardPreview.Background = Palette.MistBrush(this, (int)Transparency.Value, ProtectText.IsChecked == true);
+    }
+
+    private void ResetMist(object sender, RoutedEventArgs e)
+    {
+        Transparency.Value = Preferences.DefaultTransparency;
+        Softness.Value = Preferences.DefaultSoftness;
+        ProtectText.IsChecked = false;
     }
     private void ResetTest(object sender, RoutedEventArgs e)
     {
@@ -243,8 +254,8 @@ internal partial class SettingsWindow : Window
         var updated = selected with
         {
             Language = SourceLanguage, Theme = Theme, FrameStyle = FrameStyle,
-            FloatingCards = FloatingStyle.IsChecked == true, CardTransparency = (int)Transparency.Value,
-            ProtectText = ProtectText.IsChecked == true,
+            FloatingCards = FloatingStyle.IsChecked == true, MistTransparency = (int)Transparency.Value,
+            MistSoftness = (int)Softness.Value, MistContrast = ProtectText.IsChecked == true,
             HasBasics = HasBasics.IsChecked == true,
             FoldMasteredWords = FoldMasteredWords.IsChecked == true,
             FoldMasteredGrammar = FoldMasteredGrammar.IsChecked == true,
