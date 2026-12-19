@@ -41,13 +41,16 @@ public partial class MainWindow
 
     private void ArrangeGlass(GlassLayer layer)
     {
+        if (!IsCompact)
+        {
+            layer.Add(Shell);
+            return;
+        }
         layer.Add(TitleBar, extendTo:ToolCard);
-        layer.Add(WelcomeCard,Scroll);
         layer.Add(SingleCard,Scroll);
         layer.Add(HintCard,Scroll);
         if (SentenceRows.IsVisible)
             foreach (Border row in SentenceRows.Children) layer.Add(row,Scroll);
-        layer.Add(FooterCard);
     }
 
     private void SyncGlass(object? sender, EventArgs e)
@@ -57,9 +60,9 @@ public partial class MainWindow
         if (layer.Error != null) ApplyReadingWindow();
     }
 
-    private bool PrepareGlass(bool floating)
+    private bool PrepareGlass(bool glass)
     {
-        bool requested = floating && _prefs.MistSoftness > 0 && !SystemParameters.HighContrast;
+        bool requested = glass && _prefs.MistSoftness > 0 && !SystemParameters.HighContrast;
         if (requested && _glass == null && new WindowInteropHelper(this).Handle != 0)
         {
             _glass = new GlassLayer(this,ArrangeGlass);
@@ -77,8 +80,44 @@ public partial class MainWindow
 
     private void CompactChanged(object sender, RoutedEventArgs e)
     {
-        ApplyReaderLayout(MistSelected);
+        ApplyReadingWindow();
         Refresh();
+    }
+
+    // Preserve the reading height separately while the user moves or resizes the toolbar.
+    private bool _placementReady;
+    private (double Height, double Minimum)? _readingSize;
+
+    private SavedPlacement? ReadingPlacement()
+    {
+        var position = WindowPlacement.Capture(this);
+        return position != null && _readingSize is { } size ? position with { Height = size.Height } : position;
+    }
+
+    private void UpdateToolbarHeight()
+    {
+        if (!_placementReady || WindowState == WindowState.Minimized) return;
+        if (IsCompact && ReaderPage.Visibility == Visibility.Visible && Scroll.Visibility == Visibility.Collapsed
+            && WindowState == WindowState.Normal)
+        {
+            if (ToolCard.ActualHeight <= 0) return;
+            _readingSize ??= (WindowPlacement.Capture(this)?.Height ?? ActualHeight, MinHeight);
+            // Notice, selection and retry rows can change height independently of the results.
+            double height = TitleBar.ActualHeight + ToolCard.ActualHeight;
+            // Lower the old minimum before tightening the maximum when the toolbar shrinks.
+            MinHeight = height;
+            MaxHeight = height;
+            Height = height;
+        }
+        else if (_readingSize is { } size)
+        {
+            var position = ReadingPlacement();
+            _readingSize = null;
+            MaxHeight = double.PositiveInfinity;
+            MinHeight = size.Minimum;
+            Height = size.Height;
+            if (position != null) WindowPlacement.Restore(this, position);
+        }
     }
 
     private void ApplyReaderLayout(bool floating)
@@ -93,15 +132,14 @@ public partial class MainWindow
         Compact.ToolTip = compact ? "恢复完整界面" : "收起辅助信息，留出更多阅读空间";
         CompactSlot.Visibility = VisibleIf(compact);
         BrandRow.Visibility = BookLabel.Visibility = BookBadge.Visibility = VisibleIf(!compact);
-        Landscape.Visibility = VisibleIf(!floating && !compact);
+        Landscape.Visibility = VisibleIf(!MistSelected && !compact);
         EmptyIcon.Visibility = VisibleIf(!compact && Scroll.ActualHeight >= 190);
         Hint.Visibility = VisibleIf(!compact);
         ModeRow.Margin = new Thickness(0,0,0,compact ? 6 : 12);
         Modes.Height = compact ? 34 : 40;
         Go.Height = compact ? 36 : 44;
-        ToolCard.Padding = compact ? new Thickness(10,5,10,0) :
-            floating ? new Thickness(15,6,15,6) : new Thickness(18,16,18,0);
-        ReadingArea.Margin = floating ? new Thickness(0,compact ? 6 : 10,0,0) :
+        ToolCard.Padding = compact ? new Thickness(10,5,10,0) : new Thickness(18,16,18,0);
+        ReadingArea.Margin = floating ? new Thickness(0,6,0,0) :
             compact ? new Thickness(10,0,10,6) : new Thickness(18,0,18,10);
     }
 
@@ -109,33 +147,38 @@ public partial class MainWindow
     // share it so switching the background never recreates the session or hotkeys.
     private void ApplyReadingWindow()
     {
-        bool floating = MistSelected && ReaderPage.Visibility == Visibility.Visible;
-        bool fallback = PrepareGlass(floating);
+        bool glass = MistSelected && ReaderPage.Visibility == Visibility.Visible;
+        bool floating = glass && IsCompact;
+        bool fallback = PrepareGlass(glass);
         bool contrast = _prefs.MistContrast || fallback || SystemParameters.HighContrast;
         var controls = Palette.MistBrush(this,_prefs.MistTransparency,contrast,toolbar:true);
         bool dark = Resources["FrameNight"] is true;
-        Resources["ReadingSurface"] = floating
-            ? WithHighlight(Palette.MistBrush(this,_prefs.MistTransparency,contrast))
-            : Resources["Surface"];
+        var card = Palette.MistBrush(this,_prefs.MistTransparency,contrast);
+        if (glass && !floating)
+        {
+            // The single glass sheet already supplies the base tint and highlight.
+            card = card.Clone();
+            card.Opacity = .45;
+        }
+        Resources["ReadingSurface"] = floating ? WithHighlight(card) : glass ? card : Resources["Surface"];
         var inset = ((SolidColorBrush)Resources["Soft"]).Clone();
-        if (floating && !contrast)
+        if (glass && !contrast)
             inset.Opacity = Math.Max(.04,(100-_prefs.MistTransparency)/100.0 * (dark ? .5 : .6));
         inset.Freeze();
         Resources["ReadingInset"] = inset;
-        ReaderPage.Resources["Line"] = floating ? Resources["MistEdge"] : Resources["Line"];
-        ReaderPage.Resources["Muted"] = floating ? Resources["MistMuted"] : Resources["Muted"];
+        ReaderPage.Resources["Line"] = glass ? Resources["MistEdge"] : Resources["Line"];
+        ReaderPage.Resources["Muted"] = glass ? Resources["MistMuted"] : Resources["Muted"];
 
-        Shell.Background = floating ? Brushes.Transparent : (Brush)Resources["Canvas"];
-        TitleBar.Background = floating ? WithHighlight(controls) : (Brush)Resources["Canvas"];
+        Shell.Background = floating ? Brushes.Transparent : glass ? WithHighlight(controls) : (Brush)Resources["Canvas"];
+        Shell.CornerRadius = glass && !floating ? new CornerRadius(16) : default;
+        TitleBar.Background = floating ? WithHighlight(controls) : null;
         TitleBar.CornerRadius = floating ? new CornerRadius(16,16,0,0) : default;
-        WindowLabel.Text = fallback ? "柔雾不可用 · 已增强底色" : !floating ? Title :
-            _previewMist ? "⠿   柔雾 · 本次预览" : "⠿   柔雾 · 玻璃卡片";
+        WindowLabel.Text = fallback ? "柔雾不可用 · 已增强底色" : !glass ? Title :
+            _previewMist ? "⠿   柔雾 · 本次预览" : "译读  ·  柔雾玻璃";
         WindowLabel.ToolTip = fallback ? _glass?.Error : null;
-        BrandRow.Margin = new Thickness(0,0,0,floating ? 10 : 19);
         ApplyReaderLayout(floating);
         ToolCard.Background = floating ? controls : null;
         ToolCard.CornerRadius = floating ? new CornerRadius(0,0,16,16) : default;
-        WelcomeCard.Background = floating ? controls : null;
         HintCard.Background = floating ? controls : null;
         HintCard.Padding = floating ? new Thickness(12,5,12,5) : default;
         // Share the same copy/reading controls. In the floating style they stay
@@ -147,10 +190,9 @@ public partial class MainWindow
             slot.Child = ReadingActions;
         }
         ResultTools.Visibility = VisibleIf(!floating);
-        FooterCard.Background = floating ? controls : (Brush)Resources["Footer"];
-        FooterCard.BorderThickness = floating ? default : new Thickness(0,1,0,0);
-        FooterCard.CornerRadius = floating ? new CornerRadius(12) : default;
-        FooterCard.Padding = floating ? new Thickness(14,6,14,6) : new Thickness(18,9,18,9);
+        FooterCard.Background = glass ? null : (Brush)Resources["Footer"];
+        FooterCard.BorderThickness = glass ? default : new Thickness(0,1,0,0);
+        UpdateToolbarHeight();
     }
 
     private void UpdateCaption()

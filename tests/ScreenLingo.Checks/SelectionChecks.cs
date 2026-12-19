@@ -175,13 +175,53 @@ internal static partial class Program
                 owner.FixArea.IsChecked = true;
                 probe.Close();
                 owner.Close();
-                var restored = new MainWindow(new ReadingSession(new FakeEngine()), store);
+                var nextSession = new ReadingSession(new FakeEngine());
+                var restored = new MainWindow(nextSession, store);
+                restored.LessonContent.Book = owner.LessonContent.Book;
                 restored.Show();
+                await Task.Delay(200);
                 Assert(restored.FixArea.IsChecked == true && !restored.ToggleFrame.IsVisible &&
                     restored.GoLabel.Text == "选择固定区域" && restored.Landscape.Visibility == Visibility.Collapsed &&
                     restored.Compact.IsChecked == true && restored.CompactSlot.IsVisible &&
                     store.Load(out _) is { Theme:"glass", CompactMode:true, MistTransparency:80, MistSoftness:75 },
                     "restart keeps mode and appearance only");
+                void CheckToolbar()
+                {
+                    Assert(!restored.Scroll.IsVisible && !restored.WelcomeCard.IsVisible && !restored.FooterCard.IsVisible &&
+                        Math.Abs(restored.ActualHeight - restored.ToolCard.ActualHeight - restored.TitleBar.ActualHeight) < 2,
+                        $"toolbar only, actual {restored.ActualHeight} tool {restored.ToolCard.ActualHeight}, " +
+                        $"bounds {restored.MinHeight}/{restored.MaxHeight}");
+                }
+                CheckToolbar();
+                restored.Notice.Text = "模拟热键注册失败提示";
+                restored.Notice.Visibility = Visibility.Visible;
+                await Task.Delay(120);
+                CheckToolbar();
+                restored.Notice.Visibility = Visibility.Collapsed;
+                await Task.Delay(120);
+                CheckToolbar();
+                double fullHeight = store.Load(out _).Placement!.Height;
+                Assert(fullHeight >= 479, "retain reading window height in preferences");
+                restored.OpenBook.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                await Task.Delay(250);
+                Assert(restored.ActualHeight >= fullHeight-2 && restored.Library.Close(), "library restores reading height");
+                await Task.Delay(200);
+                CheckToolbar();
+                restored.Compact.IsChecked = false;
+                await Task.Delay(200);
+                Assert(restored.WelcomeCard.IsVisible && restored.FooterCard.IsVisible && restored.GlassVisible &&
+                    Math.Abs(restored.ActualHeight-fullHeight)<2, "full glass returns at saved height");
+                restored.Compact.IsChecked = true;
+                await Task.Delay(200);
+                CheckToolbar();
+                await nextSession.TranslateAsync([1],DateTime.Now);
+                await Task.Delay(200);
+                Assert(restored.ResultPanel.IsVisible && !restored.FooterCard.IsVisible &&
+                    Math.Abs(restored.ActualHeight-fullHeight)<2, "show results at original height without footer");
+                nextSession.Clear();
+                await Task.Delay(200);
+                CheckToolbar();
+                Console.WriteLine("PASS toolbar-only startup, book, compact toggle and result height recovery");
                 restored.FixArea.IsChecked = false;
                 restored.Close();
                 Assert(!store.Load(out _).FixedSelection, "free preference persisted");
@@ -233,7 +273,7 @@ internal static partial class Program
         var first=(Border)owner.SentenceRows.Children[0];
         var second=(Border)owner.SentenceRows.Children[1];
         Assert(await Range(first,3,35,10)<35, "blurred stripe pattern under the first card");
-        Assert(await Range(second,10,-5,36)>220, "clear gap between sentence cards");
+        Assert(await Range(second,10,-5,36)<35, "continuous glass between sentence cards");
         Assert(await Range(first,3,35,20,true)>220, "screenshot excludes the blur itself");
         await Task.Delay(180);
         var lesson=(Views.LessonView)first.Child;
@@ -245,7 +285,7 @@ internal static partial class Program
         lesson.SentenceToggle.IsChecked=false;
         owner.Scroll.ScrollToTop();
         await Task.Delay(250);
-        Assert(await Range(second,10,-5,36)>220, "collapse restores transparent gap");
+        Assert(await Range(second,10,-5,36)<35, "continuous glass after collapse");
         owner.OpenBook.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         Assert(!owner.GlassVisible && owner.Library.Close(), "hide material inside the study book");
         await Task.Delay(220);
@@ -254,9 +294,10 @@ internal static partial class Program
         await Task.Delay(250);
         await AlignStripes();
         Assert(owner.Settings.IsVisible && owner.OpenBook.IsVisible && !owner.BrandRow.IsVisible &&
-            owner.GlassVisible && await Range(first,3,35,10)<35 && await Range(first,3,35,10,true)>220,
+            owner.GlassVisible && await Range(first,3,35,10)<35 && await Range(second,10,-5,36)>220 &&
+            await Range(first,3,35,10,true)>220,
             "compact glass realigns with reading controls and stays out of capture");
-        Console.WriteLine("PASS native blur, clear gaps, pure stripe capture, expand, scroll, collapse and study book");
+        Console.WriteLine("PASS continuous full glass, compact cards, stripe capture, expand, scroll, collapse and study book");
     }
 
     private static async Task CheckOverlap(MainWindow owner, Window target, Window probe, PreferenceStore store)
@@ -305,15 +346,15 @@ internal static partial class Program
         // Verify actual desktop composition, not just the brushes in the visual tree.
         var gap = owner.Scroll.PointToScreen(new Point(30,4));
         Assert(SetWindowPos(new WindowInteropHelper(target).Handle,0,(int)gap.X-25,(int)gap.Y-25,0,0,0x15),
-            "position marker behind transparent gap");
+            "position marker behind toolbar boundary");
         await Task.Delay(200);
         var gapArea = new Region((int)gap.X,(int)gap.Y,60,3);
-        Assert(Pixels(await ScreenCapture.GrabAsync(probe,gapArea,CancellationToken.None)).All(p=>p == 0xff0000),
-            "floating gap reveals actual desktop");
+        Assert(Pixels(await ScreenCapture.GrabAsync(probe,gapArea,CancellationToken.None)).All(p=>p != 0xff0000),
+            "full glass covers the area below the toolbar");
         var toolbar = gapArea with { Y = gapArea.Y - 18 };
         Assert(Pixels(await ScreenCapture.GrabAsync(probe,toolbar,CancellationToken.None)).Any(p=>p != 0xff0000),
-            "visible toolbar directly above transparent gap");
-        Console.WriteLine("PASS live settings and transparent gap over the marker");
+            "visible toolbar above reading area");
+        Console.WriteLine("PASS live settings and continuous glass over the marker");
         using var cancel = new CancellationTokenSource();
         var pending = ScreenCapture.GrabAsync(owner,toolbar,cancel.Token);
         cancel.Cancel();

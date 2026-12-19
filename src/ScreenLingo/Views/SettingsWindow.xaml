@@ -216,10 +216,10 @@
                                 Margin="0,6,0,8" SmallChange="1" LargeChange="10" AutomationProperties.Name="背景柔化"/>
                         <DockPanel>
                             <TextBlock DockPanel.Dock="Right" x:Name="TransparencyValue" FontWeight="SemiBold" Foreground="{DynamicResource Accent}"/>
-                            <TextBlock Text="卡片背景透明度"/>
+                            <TextBlock Text="玻璃透明度"/>
                         </DockPanel>
                         <Slider x:Name="Transparency" Minimum="0" Maximum="100" TickFrequency="1" IsSnapToTickEnabled="True"
-                                Margin="0,6,0,8" SmallChange="1" LargeChange="10" AutomationProperties.Name="卡片背景透明度"/>
+                                Margin="0,6,0,8" SmallChange="1" LargeChange="10" AutomationProperties.Name="玻璃透明度"/>
                         <DockPanel>
                             <Button x:Name="RestoreMist" Content="恢复柔雾预设" DockPanel.Dock="Right" Style="{StaticResource Flat}" Click="ResetMist"/>
                             <CheckBox x:Name="ProtectText" Content="增强文字底色" Foreground="{DynamicResource Ink}" VerticalAlignment="Center" VerticalContentAlignment="Center"/>

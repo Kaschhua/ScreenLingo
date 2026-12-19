@@ -61,13 +61,15 @@ public partial class MainWindow
     {
         Loaded -= RestoreOnce;
         if (_store != null) WindowPlacement.Restore(this, _prefs.Placement);
+        _placementReady = true;
+        UpdateToolbarHeight();
     }
 
     private Preferences CurrentPreferences() => _prefs with
     {
         CompactMode = IsCompact,
         FixedSelection = IsFixed, Topmost = Topmost, Study = _session.Study, ShowReadings = LessonContent.ShowReadings.IsChecked == true,
-        Placement = WindowPlacement.Capture(this) ?? _prefs.Placement
+        Placement = ReadingPlacement() ?? _prefs.Placement
     };
 
     private void Message(string? text)

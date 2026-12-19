@@ -5,6 +5,7 @@ using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using ScreenLingo.Capture;
 using ScreenLingo.Desktop;
 using ScreenLingo.Engine;
@@ -117,7 +118,7 @@ internal static partial class Program
                 engine.Explain = () => Task.FromResult(ModelOutput.ParseLesson(NotesJson, session.Result!));
                 window.Study.IsChecked = true;
                 Assert(window.Commit(new Preferences { Theme="glass", Study=true }, null, false) == null &&
-                    window.FloatingStatus.Child == window.ReadingActions, "switch styles on live result");
+                    window.ResultTools.Child == window.ReadingActions, "switch styles on live result");
                 await CheckParagraphDesktop(window, session, engine);
             }
             catch (Exception ex) { failure = ex; }
@@ -186,7 +187,7 @@ internal static partial class Program
     }
 
     // Render real WPF content over a synthetic desktop, never a user's screenshot.
-    private static void PreviewFloatingCards(MainWindow window, string dir)
+    private static void PreviewGlass(MainWindow window, string dir, string name)
     {
         var sky = new LinearGradientBrush { StartPoint = new Point(0,0), EndPoint = new Point(.1,1) };
         sky.GradientStops.Add(new GradientStop(Color.FromRgb(66,81,145),0));
@@ -203,13 +204,15 @@ internal static partial class Program
         Shape(Geometry.Parse("M0 317 L83 399 125 424 169 435 0 449Z M170 435 L300 381 390 416 531 372 684 400 V440Z"),
             Color.FromRgb(82,79,133));
         Shape(Geometry.Parse("M0 626 L84 603 234 671 396 562 473 595 684 508 V850H0Z"),Color.FromRgb(53,60,109));
-        var live = new Border { Width=410, Height=793,
-            Background=new VisualBrush(window.Shell) { AutoLayoutContent=false, ViewboxUnits=BrushMappingMode.Absolute,
-                Viewbox=new Rect(0,0,410,793), Stretch=Stretch.Fill } };
-        Canvas.SetLeft(live,252);
+        // Snapshot the arranged layout before the preview canvas measures its children.
+        int height = (int)Math.Ceiling(window.Shell.ActualHeight);
+        var pixels = new RenderTargetBitmap(410,height,96,96,PixelFormats.Pbgra32);
+        pixels.Render(window.Shell);
+        var live = new Image { Source=pixels, Width=410, Height=height };
+        Canvas.SetLeft(live,height < 200 ? 20 : 252);
         Canvas.SetTop(live,20);
         canvas.Children.Add(live);
-        File.WriteAllBytes(Path.Combine(dir,"floating-scene.png"),Render(canvas,684,833));
+        File.WriteAllBytes(Path.Combine(dir,name+".png"),Render(canvas,height < 200 ? 450 : 684,height+40));
     }
 
     private static void CheckParagraphView(string dir)
@@ -273,17 +276,20 @@ internal static partial class Program
         Row(0).SentenceToggle.IsChecked = true;
         Save("dusk-reading",446,770);
         var floating = new Preferences { Theme="glass", Study=true, FixedSelection=true };
-        Assert(w.Commit(floating, null, false) == null, "switch to floating cards");
+        Assert(w.Commit(floating, null, false) == null, "switch to glass");
         Save("floating-reading",410,793);
-        Assert(w.Shell.Background is SolidColorBrush { Color.A: 0 } && w.FloatingStatus.Child == w.ReadingActions &&
-            w.FloatingStatus.Visibility == Visibility.Visible, "transparent canvas and docked actions");
-        Assert(w.SingleCard.Background is DrawingBrush && Row(0).Details.Visibility == Visibility.Visible &&
+        Assert(w.Shell.Background is DrawingBrush && w.ResultTools.Child == w.ReadingActions &&
+            w.TitleBar.Background == null && w.ToolCard.Background == null && w.WelcomeCard.Background == null &&
+            w.FooterCard.Background == null && w.FooterCard.Visibility == Visibility.Visible, "one continuous glass surface");
+        Assert(Row(0).Details.Visibility == Visibility.Visible &&
             engine.Requests == 1 && engine.Explanations == 1, "preserve lesson and do not send more requests");
-        PreviewFloatingCards(w,dir);
+        PreviewGlass(w,dir,"floating-scene");
         var originalRow = Row(0);
         double height = w.Scroll.ActualHeight;
         w.Compact.IsChecked = true;
         Save("compact-glass",410,793);
+        Assert(w.Shell.Background is SolidColorBrush { Color.A: 0 } && w.FloatingStatus.Child == w.ReadingActions &&
+            w.SingleCard.Background is DrawingBrush, "compact glass keeps individual reading cards");
         Assert(w.Scroll.ActualHeight > height + 80 && w.BrandRow.Visibility == Visibility.Collapsed &&
             w.FooterCard.Visibility == Visibility.Collapsed && w.CompactSlot.Child == w.ReaderButtons &&
             Row(0) == originalRow && Row(0).Details.Visibility == Visibility.Visible, "compact gains space without replacing sentence");

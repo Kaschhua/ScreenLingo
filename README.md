@@ -1,22 +1,23 @@
-# 译读 · M3.8
+# 译读 · M3.9
 
 Windows x64 屏幕选区翻译，日文和英文优先，输出简体中文。默认仍使用本机已登录的 Codex CLI，可选 DeepSeek、OpenAI 或自定义兼容 API。使用这台电脑现有的 .NET 10 Desktop Runtime 即可。
 
 ## 精简模式
 
-主窗口标题栏的「精简模式」开关适用于全部主题。默认关闭，正常退出时记住选择。打开后，学习本、置顶和设置移到翻译按钮右侧，隐藏装饰和快捷键文字。出译文后收起服务信息栏，悬停翻译按钮仍能查看快捷键、服务和计费说明。切换时保留选区和讲解展开状态。
+主窗口标题栏的「精简模式」开关适用于全部主题。默认关闭，正常退出时记住选择。打开后，学习本、置顶和设置移到翻译按钮右侧，隐藏装饰和快捷键文字。精简模式始终隐藏欢迎提示和服务信息栏，悬停翻译按钮可查看快捷键、服务和计费说明。普通窗口没有译文时只保留工具栏，出译文、打开学习本或关闭精简模式时恢复阅读高度。切换时保留选区和讲解展开状态。
 
-[精简学习界面](artifacts/checks/compact-reading.png) · [深色固定选区](artifacts/checks/compact-fixed.png)
+[精简工具栏](artifacts/checks/glass-toolbar.png) · [精简学习界面](artifacts/checks/compact-reading.png) · [深色固定选区](artifacts/checks/compact-fixed.png)
 
 ## 单屏阅读与柔雾玻璃
 
 点击齿轮进入「外观 → 主题」，选择浅色、深色或玻璃并保存。新安装默认浅色。旧版启用了悬浮卡或柔雾时会使用玻璃，保留原有柔化、透明度和文字底色设置。原来选择「跟随系统」的用户会在升级时沿用当时的系统明暗，保存后固定。
 
-- 「背景柔化」默认 80%，「卡片背景透明度」默认 72%。开启「增强文字底色」可提高可读性。将柔化调至 0% 可关闭模糊。按钮「恢复柔雾预设」恢复实验室 0.2 的柔雾参数。
+- 完整模式从标题栏到底栏使用一整块柔雾玻璃。精简模式出译文后使用独立的玻璃卡片。
+- 「背景柔化」默认 80%，「玻璃透明度」默认 72%。开启「增强文字底色」可提高可读性。将柔化调至 0% 可关闭模糊。按钮「恢复柔雾预设」恢复实验室 0.2 的柔雾参数。
 - Windows 11 开启系统透明效果时可使用实时玻璃。请保留随包提供的 GlassBackdrop.dll。系统策略、远程桌面和独占全屏可能影响效果。组件加载失败时会自动增强底色。
 - 启动参数 `--mist` 可在不改变已保存外观的情况下试用柔雾。在设置中保存后记住当前选择。
 - 译读自己的截图自动排除阅读窗口、玻璃层和选区边框。自由框选从开始拖选到取图完成保持隐藏。固定区域与窗口重叠或靠近时，译读会短暂隐去再恢复，无需移动窗口。第三方截图和录屏仍可能看到译读。
-- [模拟背景上的卡片排版](artifacts/checks/floating-scene.png) · [外观设置](artifacts/checks/glass-settings.png)
+- [完整玻璃窗口](artifacts/checks/glass-idle.png) · [玻璃学习界面](artifacts/checks/floating-scene.png) · [外观设置](artifacts/checks/glass-settings.png)
 
 ## 暮蓝 · 浮光卡片
 
@@ -47,7 +48,7 @@ Windows x64 屏幕选区翻译，日文和英文优先，输出简体中文。�
 
 ## 框选与翻译
 
-1. 双击 [ScreenLingo.exe](artifacts/ScreenLingo-M3.8/ScreenLingo.exe)，将窗口放在合适的位置。使用 ZIP 时先解压整个目录，保留目录内全部文件。请先关闭旧版，一次只运行一个实例，避免热键冲突。
+1. 双击 [ScreenLingo.exe](artifacts/ScreenLingo-M3.9/ScreenLingo.exe)，将窗口放在合适的位置。使用 ZIP 时先解压整个目录，保留目录内全部文件。请先关闭旧版，一次只运行一个实例，避免热键冲突。
 2. 在「速读 / 学习」右侧找到「固定翻译区域」。点击文字或开关即可切换。首次使用默认关闭，从 M2.6 升级会沿用之前的选择。
 3. **关闭时**，点击「框选并翻译」或按 **Ctrl + Alt + T**，在同一块屏幕内拖出矩形，松开鼠标即发送本次选区并翻译。**Ctrl + Alt + R** 也会在松开时翻译。Esc 或右键可取消框选，保留上一条译文。
 4. **打开时**，先点「选择固定区域」或按 **Ctrl + Alt + R**，松开只固定范围并显示边框。之后点「翻译固定区域」或按 **Ctrl + Alt + T** 才截图翻译。翻页后可直接重复翻译。移动阅读器、改变缩放后请点击「重选」。
@@ -122,7 +123,7 @@ Windows x64 屏幕选区翻译，日文和英文优先，输出简体中文。�
 - 使用 `codex exec`、临时会话、只读沙箱和独立请求目录，忽略个人配置，关闭已知的命令、浏览器、插件和多代理等功能。非预期工具事件会中止请求。CLI 未提供可验证的统一无工具开关，不能保证所有版本都隔离一切工具，仅读取可信内容。服务端数据处理遵循使用账户的约定。
 - 程序不建翻译历史库。CLI 在当前用户的 `%LOCALAPPDATA%\ScreenLingo\Requests` 临时处理图片和结果，正常结束时清理，异常退出后在下次启动尝试回收。失败时为重试仅在内存保留本次截图，直至重选、下一次请求或退出。
 - 单次翻译原文上限 6000 字符，每次讲解上限 1500 字符。长段落可以按句讲解，单句超限请缩小选区。单次请求超时 90 秒。竖排、花体字、画面截断及特殊读音可能产生误判。受保护的画面或独占全屏可能无法截图。
-- M3.8 暂不含自动翻页、跨显示器框选与原位覆盖。版本范围和验收见 [M3.8 记录](M3.8-REPORT.md)，后续设计见 [工程计划](PLAN.md)。
+- M3.9 暂不含自动翻页、跨显示器框选与原位覆盖。版本范围和验收见 [M3.9 记录](M3.9-REPORT.md)，后续设计见 [工程计划](PLAN.md)。
 
 ## 排查
 
@@ -136,7 +137,7 @@ Windows x64 屏幕选区翻译，日文和英文优先，输出简体中文。�
 dotnet restore ScreenLingo.slnx -m:1
 dotnet build ScreenLingo.slnx -c Release --no-restore -m:1
 .\tests\ScreenLingo.Checks\bin\Release\net10.0-windows\ScreenLingo.Checks.exe
-dotnet publish src/ScreenLingo/ScreenLingo.csproj -r win-x64 -c Release --no-self-contained -o artifacts/ScreenLingo-M3.8 -p:DebugType=None -p:DebugSymbols=false
+dotnet publish src/ScreenLingo/ScreenLingo.csproj -r win-x64 -c Release --no-self-contained -o artifacts/ScreenLingo-M3.9 -p:DebugType=None -p:DebugSymbols=false
 ```
 
 测试程序默认只做离线检查，以下为独立可选参数。

@@ -42,7 +42,8 @@ public partial class MainWindow : Window
         _previewMist = previewMist && _prefs.Theme != "glass";
         _session = session ?? new ReadingSession(_prefs.Engine());
         InitializeComponent();
-        StateChanged += (_, _) => UpdateCaption();
+        StateChanged += (_, _) => { UpdateCaption(); UpdateToolbarHeight(); };
+        ToolCard.SizeChanged += (_, _) => UpdateToolbarHeight();
         MouseMove += (_,e) =>
         {
             if (MistSelected && SystemParameters.ClientAreaAnimation && ActualWidth > 0)
@@ -291,7 +292,7 @@ public partial class MainWindow : Window
         var fixedArea = IsFixed ? _area : null;
         AreaDetails.Visibility = VisibleIf(fixedArea.HasValue);
         SelectionHint.Visibility = VisibleIf(!IsCompact && result == null);
-        FooterCard.Visibility = VisibleIf(!IsCompact || result == null);
+        FooterCard.Visibility = VisibleIf(!IsCompact);
         SelectionHint.Text = !IsFixed ? "每次翻译都重新框选" :
             fixedArea.HasValue ? "下次翻译会读取相同位置的新内容" : "先框选一次，之后翻译同一位置";
         ToggleFrame.Content = _showFrame ? "隐藏边框" : "显示边框";
@@ -323,8 +324,10 @@ public partial class MainWindow : Window
             (_session.CanRetryImage || (_session.Study && _session.LessonError != null && result?.Source.Length <= ReadingSession.LessonLimit)));
         Retry.Content = _session.CanRetryImage ? (IsFixed ? "重试这张图" : "重新框选") :
             _session.Notes?.BySentence != null ? "重试缺失句" : "重试讲解";
-        Empty.Visibility = VisibleIf(result == null);
+        Empty.Visibility = VisibleIf(!IsCompact && result == null);
+        Scroll.Visibility = VisibleIf(!IsCompact || result != null);
         ResultPanel.Visibility = VisibleIf(result != null);
+        UpdateToolbarHeight();
         if (result == null)
         {
             Prompt.Text = busy ? "正在翻译选区" : fixedArea.HasValue ? "选区已就绪" : "框选想读的文字";

@@ -263,6 +263,17 @@ internal static partial class Program
         void Save(string name, int width, int height) =>
             File.WriteAllBytes(Path.Combine(dir, name+".png"), Render((FrameworkElement)w.Content,width,height));
         Save("start",416,535);
+        Assert(w.Commit(new Preferences { Theme="glass" },null,false)==null,"idle glass");
+        Save("glass-start",410,648);
+        PreviewGlass(w,dir,"glass-idle");
+        w.Compact.IsChecked = true;
+        w.Shell.Measure(new Size(410,double.PositiveInfinity));
+        Save("glass-compact-start",410,(int)Math.Ceiling(w.Shell.DesiredSize.Height));
+        PreviewGlass(w,dir,"glass-toolbar");
+        Assert(w.Shell.ActualHeight < 145 && w.Scroll.Visibility == Visibility.Collapsed &&
+            w.FooterCard.Visibility == Visibility.Collapsed, "no idle panels under glass toolbar");
+        w.Compact.IsChecked = false;
+        Assert(w.Commit(new Preferences(),null,false)==null,"back to light");
         Save("switch-off",462,570);
         Assert(w.FixArea.IsChecked == false && w.Quick.IsChecked == true &&
             w.GoLabel.Text == "框选并翻译" && w.GoKey.Text == "Ctrl+Alt+T" && w.SelectionHint.Text == "每次翻译都重新框选",
@@ -282,9 +293,11 @@ internal static partial class Program
         Save("switch-light",460,570);
         w.Compact.IsChecked = true;
         Assert(w.Commit(new Preferences { Theme="dark", FixedSelection=true }, null, false) == null, "switch to dark");
-        Save("compact-fixed",374,480);
+        w.Shell.Measure(new Size(374,double.PositiveInfinity));
+        Save("compact-fixed",374,(int)Math.Ceiling(w.Shell.DesiredSize.Height));
         Assert(w.Compact.IsChecked == true && w.GoLabel.Text == "翻译固定区域" && w.AreaDetails.ActualHeight > 0 &&
-            w.SelectionHint.Visibility == Visibility.Collapsed && w.FooterCard.Visibility == Visibility.Visible &&
+            w.SelectionHint.Visibility == Visibility.Collapsed && w.FooterCard.Visibility == Visibility.Collapsed &&
+            w.Scroll.Visibility == Visibility.Collapsed && w.Empty.Visibility == Visibility.Collapsed &&
             w.CompactSlot.Child == w.ReaderButtons && w.Go.ActualWidth > w.GoLabel.ActualWidth + 32, "compact retains fixed controls");
         w.Compact.IsChecked = false;
         Save("fixed-narrow",354,480);
