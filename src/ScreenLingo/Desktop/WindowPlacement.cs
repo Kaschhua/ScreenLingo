@@ -15,6 +15,15 @@ internal static class WindowPlacement
     internal readonly record struct Display(string Device, Int32Rect Work, double Scale, bool Primary,
         int InsetX = 0, int InsetY = 0);
 
+    internal static double RemainingHeight(Window window)
+    {
+        var hwnd = new WindowInteropHelper(window).Handle;
+        if (hwnd == 0 || !GetWindowRect(hwnd, out var bounds) ||
+            ReadDisplay(MonitorFromWindow(hwnd, 2)) is not Display display)
+            return SystemParameters.WorkArea.Height;
+        return Math.Max(0, display.Work.Y + display.Work.Height - bounds.Top) / display.Scale;
+    }
+
     public static SavedPlacement? Capture(Window window)
     {
         try

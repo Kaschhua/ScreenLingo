@@ -42,8 +42,8 @@ public partial class MainWindow : Window
         _previewMist = previewMist && _prefs.Theme != "glass";
         _session = session ?? new ReadingSession(_prefs.Engine());
         InitializeComponent();
-        StateChanged += (_, _) => { UpdateCaption(); UpdateToolbarHeight(); };
-        ToolCard.SizeChanged += (_, _) => UpdateToolbarHeight();
+        StateChanged += (_, _) => { UpdateCaption(); UpdateCompactHeight(); };
+        SetupCompactSizing();
         MouseMove += (_,e) =>
         {
             if (MistSelected && SystemParameters.ClientAreaAnimation && ActualWidth > 0)
@@ -79,6 +79,7 @@ public partial class MainWindow : Window
     {
         const int DisplayChanged = 0x7e;
         const int SettingChanged = 0x1a;
+        if (msg == SettingChanged || msg == DisplayChanged) QueueCompactFit();
         if (msg == SettingChanged && MistSelected)
             _ = Dispatcher.InvokeAsync(RefreshStyle);
         if (msg == DisplayChanged)
@@ -327,7 +328,7 @@ public partial class MainWindow : Window
         Empty.Visibility = VisibleIf(!IsCompact && result == null);
         Scroll.Visibility = VisibleIf(!IsCompact || result != null);
         ResultPanel.Visibility = VisibleIf(result != null);
-        UpdateToolbarHeight();
+        UpdateCompactHeight();
         if (result == null)
         {
             Prompt.Text = busy ? "正在翻译选区" : fixedArea.HasValue ? "选区已就绪" : "框选想读的文字";

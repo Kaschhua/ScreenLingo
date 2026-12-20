@@ -266,7 +266,7 @@
                                FontSize="13" LineHeight="22" Text="在一个屏幕内拖出矩形，松开即翻译。"/>
                 </StackPanel>
                 </Border>
-                <StackPanel x:Name="ResultPanel" Visibility="Collapsed">
+                <StackPanel x:Name="ResultPanel" VerticalAlignment="Top" Visibility="Collapsed">
                     <Border x:Name="ResultTools" Margin="0,0,0,5">
                     <DockPanel x:Name="ReadingActions">
                         <Button x:Name="Copy" DockPanel.Dock="Right" Style="{StaticResource Flat}" Content="复制译文" Click="CopyText"/>

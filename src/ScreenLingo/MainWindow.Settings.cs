@@ -62,7 +62,7 @@ public partial class MainWindow
         Loaded -= RestoreOnce;
         if (_store != null) WindowPlacement.Restore(this, _prefs.Placement);
         _placementReady = true;
-        UpdateToolbarHeight();
+        UpdateCompactHeight();
     }
 
     private Preferences CurrentPreferences() => _prefs with

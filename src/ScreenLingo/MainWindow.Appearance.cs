@@ -84,42 +84,6 @@ public partial class MainWindow
         Refresh();
     }
 
-    // Preserve the reading height separately while the user moves or resizes the toolbar.
-    private bool _placementReady;
-    private (double Height, double Minimum)? _readingSize;
-
-    private SavedPlacement? ReadingPlacement()
-    {
-        var position = WindowPlacement.Capture(this);
-        return position != null && _readingSize is { } size ? position with { Height = size.Height } : position;
-    }
-
-    private void UpdateToolbarHeight()
-    {
-        if (!_placementReady || WindowState == WindowState.Minimized) return;
-        if (IsCompact && ReaderPage.Visibility == Visibility.Visible && Scroll.Visibility == Visibility.Collapsed
-            && WindowState == WindowState.Normal)
-        {
-            if (ToolCard.ActualHeight <= 0) return;
-            _readingSize ??= (WindowPlacement.Capture(this)?.Height ?? ActualHeight, MinHeight);
-            // Notice, selection and retry rows can change height independently of the results.
-            double height = TitleBar.ActualHeight + ToolCard.ActualHeight;
-            // Lower the old minimum before tightening the maximum when the toolbar shrinks.
-            MinHeight = height;
-            MaxHeight = height;
-            Height = height;
-        }
-        else if (_readingSize is { } size)
-        {
-            var position = ReadingPlacement();
-            _readingSize = null;
-            MaxHeight = double.PositiveInfinity;
-            MinHeight = size.Minimum;
-            Height = size.Height;
-            if (position != null) WindowPlacement.Restore(this, position);
-        }
-    }
-
     private void ApplyReaderLayout(bool floating)
     {
         bool compact = IsCompact;
@@ -192,7 +156,7 @@ public partial class MainWindow
         ResultTools.Visibility = VisibleIf(!floating);
         FooterCard.Background = glass ? null : (Brush)Resources["Footer"];
         FooterCard.BorderThickness = glass ? default : new Thickness(0,1,0,0);
-        UpdateToolbarHeight();
+        UpdateCompactHeight();
     }
 
     private void UpdateCaption()

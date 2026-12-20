@@ -38,7 +38,7 @@ internal static partial class Program
         var owner = new MainWindow(session, store, previewMist:true);
         owner.LessonContent.Book = new Study.StudyBook(Path.Combine("artifacts","checks","mist-test.db"));
         Exception? error = null;
-        using var timeout = new Timer(_ => Environment.Exit(2), null, 25000, Timeout.Infinite);
+        using var timeout = new Timer(_ => Environment.Exit(2), null, 35000, Timeout.Infinite);
         target.Loaded += async (_, _) =>
         {
             try
@@ -214,10 +214,20 @@ internal static partial class Program
                 restored.Compact.IsChecked = true;
                 await Task.Delay(200);
                 CheckToolbar();
+                restored.Quick.IsChecked = true;
                 await nextSession.TranslateAsync([1],DateTime.Now);
-                await Task.Delay(200);
+                await Task.Delay(480);
                 Assert(restored.ResultPanel.IsVisible && !restored.FooterCard.IsVisible &&
-                    Math.Abs(restored.ActualHeight-fullHeight)<2, "show results at original height without footer");
+                    Math.Abs(restored.Scroll.ViewportHeight-restored.ResultPanel.ActualHeight-6)<3 &&
+                    restored.ActualHeight < fullHeight-10 && restored.Scroll.ViewportHeight>40,
+                    $"fit short result {restored.ActualHeight} vs {fullHeight}, view {restored.Scroll.ViewportHeight}, extent {restored.Scroll.ExtentHeight}");
+                double shortHeight = restored.ActualHeight;
+                restored.Study.IsChecked = true;
+                await Task.Delay(480);
+                Assert(restored.ActualHeight > shortHeight+50, "grow for single-sentence lesson");
+                restored.Quick.IsChecked = true;
+                await Task.Delay(480);
+                Assert(Math.Abs(restored.ActualHeight-shortHeight)<3, "shrink on return to quick mode");
                 nextSession.Clear();
                 await Task.Delay(200);
                 CheckToolbar();
@@ -297,7 +307,30 @@ internal static partial class Program
             owner.GlassVisible && await Range(first,3,35,10)<35 && await Range(second,10,-5,36)>220 &&
             await Range(first,3,35,10,true)>220,
             "compact glass realigns with reading controls and stays out of capture");
-        Console.WriteLine("PASS continuous full glass, compact cards, stripe capture, expand, scroll, collapse and study book");
+        var gap = second.PointToScreen(new Point(12,-5));
+        Assert(WindowFromPoint(((long)(int)gap.Y << 32) | (uint)(int)gap.X) == new WindowInteropHelper(target).Handle,
+            "glass gap passes pointer to the stripe window");
+        double top = owner.Top, folded = owner.ActualHeight;
+        lesson.SentenceToggle.IsChecked = true;
+        await Task.Delay(520);
+        double limit = WindowPlacement.RemainingHeight(owner);
+        Assert(owner.ActualHeight > Math.Min(folded+30,limit-2) && Math.Abs(owner.Top-top)<1 &&
+            owner.ActualHeight <= limit+1 && (owner.Scroll.ScrollableHeight < 2 || owner.ActualHeight >= limit-2),
+            $"expand from {folded} to {owner.ActualHeight}, cap {limit}, scroll {owner.Scroll.ScrollableHeight}");
+        lesson.SentenceToggle.IsChecked = false;
+        await Task.Delay(520);
+        Assert(Math.Abs(owner.ActualHeight-folded)<3, $"shrink to {folded}, got {owner.ActualHeight}");
+        owner.Top += limit-350;
+        await Task.Delay(360);
+        Assert(Math.Abs(owner.ActualHeight-350)<3 && owner.Scroll.ScrollableHeight>0, $"bottom cap {owner.ActualHeight}");
+        owner.Top = top;
+        await Task.Delay(520);
+        Assert(Math.Abs(owner.ActualHeight-folded)<3, "recover after dragging upward");
+        owner.Width = 610;
+        await Task.Delay(450);
+        Assert(owner.ActualWidth > 600 && owner.ActualHeight <= folded+3 &&
+            Math.Abs(owner.Top-top)<1, "manual width changes preserve toolbar anchor");
+        Console.WriteLine("PASS full glass, click-through gaps, compact growth, collapse, screen cap and recovery");
     }
 
     private static async Task CheckOverlap(MainWindow owner, Window target, Window probe, PreferenceStore store)
