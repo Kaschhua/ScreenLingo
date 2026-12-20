@@ -66,7 +66,8 @@ internal sealed class ApiEngine(ApiProfile profile, string apiKey, HttpClient? c
                     error.TryGetProperty("code", out var code) && code.ValueKind == JsonValueKind.String)
                 {
                     if (code.GetString() is "server_error" or "internal_error" or "service_unavailable") throw Failure(503);
-                    if (code.GetString() is "timeout" or "request_timeout") throw Failure(408);
+                    if (code.GetString() is "timeout" or "request_timeout")
+                        throw new TranslationException("API 服务返回超时。", LessonRetry.Timeout) { Kind = FailureKind.ServiceTimeout };
                 }
                 throw Failure(0);
             }
@@ -75,11 +76,15 @@ internal sealed class ApiEngine(ApiProfile profile, string apiKey, HttpClient? c
             return parse(text);
         }
         catch (Exception) when (token.IsCancellationRequested) { throw new OperationCanceledException(token); }
-        catch (OperationCanceledException) { throw Failure(408); }
+        catch (OperationCanceledException)
+        {
+            throw new TranslationException(timeout.IsCancellationRequested ? "本机等待 API 响应超过 90 秒。" : "API 连接超时。",
+                LessonRetry.Timeout) { Kind = FailureKind.ClientTimeout };
+        }
         catch (TranslationException) { throw; }
         catch (Exception ex) when (ex is HttpRequestException or IOException)
         {
-            throw new TranslationException($"无法连接 {config.Label}，请检查网络和服务地址后重试。", LessonRetry.Transient);
+            throw new TranslationException($"无法连接 {config.Label}，请检查网络和服务地址后重试。", LessonRetry.Transient) { Kind = FailureKind.Connection };
         }
         catch (Exception ex) when (ex is JsonException or InvalidOperationException or KeyNotFoundException)
         {
@@ -184,18 +189,19 @@ internal sealed class ApiEngine(ApiProfile profile, string apiKey, HttpClient? c
         401 => "API 身份验证失败，请检查密钥。",
         402 => "API 余额不足，请检查账户用量。",
         403 or 404 => "没有权限使用该模型或接口不存在，请检查服务地址、模型名称和访问权限。",
-        408 or 504 => "API 请求超时，请检查网络或缩小选区后重试。",
+        408 or 504 => $"服务端请求超时（HTTP {status}）。",
         413 => "截图过大，请缩小选区后重试。",
         429 => "API 请求已限流或额度已用完，请检查用量或稍后重试。",
         >= 500 => "API 服务暂时不可用，请稍后重试。",
         _ => "API 请求失败，请检查设置和网络。"
-    }, RetryPolicy(status, retryAfter), retryAfter);
+    }, RetryPolicy(status, retryAfter), retryAfter) { Kind = FailureKind.Http, HttpStatus = status == 0 ? null : status };
 
     private static LessonRetry RetryPolicy(int status, TimeSpan? retryAfter)
     {
         // A 429 without a short server-supplied delay can mean exhausted credit.
         if (retryAfter > TimeSpan.FromSeconds(60)) return LessonRetry.Never;
-        return status is 408 or 500 or 502 or 503 or 504 ||
+        if (status is 408 or 504) return LessonRetry.Timeout;
+        return status is 500 or 502 or 503 ||
             (status == 429 && retryAfter.HasValue) ? LessonRetry.Transient : LessonRetry.Never;
     }
 }

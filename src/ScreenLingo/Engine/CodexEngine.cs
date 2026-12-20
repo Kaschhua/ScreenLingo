@@ -64,7 +64,7 @@ public sealed class CodexEngine : ITranslationEngine
             return parse(response);
         }
         catch (Exception) when (token.IsCancellationRequested) { throw new OperationCanceledException(token); }
-        catch (Exception) when (ct.IsCancellationRequested) { throw new TranslationException("Codex 请求超过 90 秒，请检查网络或缩小选区后重试。", LessonRetry.Transient); }
+        catch (Exception) when (ct.IsCancellationRequested) { throw new TranslationException("Codex 请求超过 90 秒，请检查网络或缩小选区后重试。", LessonRetry.Timeout) { Kind = FailureKind.CliTimeout }; }
         catch (TranslationException) { throw; }
         catch (Win32Exception) { throw new TranslationException("无法启动 Codex，请检查安装和运行权限。"); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)

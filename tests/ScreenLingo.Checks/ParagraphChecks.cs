@@ -120,6 +120,7 @@ internal static partial class Program
                 Assert(window.Commit(new Preferences { Theme="glass", Study=true }, null, false) == null &&
                     window.ResultTools.Child == window.ReadingActions, "switch styles on live result");
                 await CheckParagraphDesktop(window, session, engine);
+                await CheckBatchDesktop(window, session, engine);
             }
             catch (Exception ex) { failure = ex; }
             finally { app.Shutdown(); }
@@ -184,6 +185,53 @@ internal static partial class Program
         Assert(!window.RetryBanner.IsVisible && session.LessonError!.Contains("取消") &&
             engine.Explanations == calls+3 && window.Retry.IsVisible, "cancel retry via button");
         Console.WriteLine("PASS desktop retry banner, delay, missing-only recovery and cancel button");
+    }
+
+    private static async Task CheckBatchDesktop(MainWindow window, ReadingSession session, FakeEngine engine)
+    {
+        var lines = Enumerable.Range(1,10).Select(i => Sample with { Zh = $"第 {i} 句" }).ToArray();
+        var group = Translation.Group(lines);
+        var responses = Enumerable.Range(0,4).Select(_ => new TaskCompletionSource<Lesson>()).ToArray();
+        var requests = new System.Collections.Generic.List<Translation>();
+        engine.Translate = () => Task.FromResult(group);
+        engine.Explain = () =>
+        {
+            requests.Add(engine.LastInput!);
+            return responses[requests.Count-1].Task;
+        };
+        int images = engine.Requests;
+        var task = session.TranslateAsync([4],DateTime.Now);
+        Assert(requests.Count == 2 && requests[0].Sentences!.Length == 3 && requests[1].Sentences![0] == lines[3],
+            "only two three-sentence requests launched");
+        var expected = lines.Select(_ => Details with { }).ToArray();
+        responses[1].SetResult(Lesson.ForParagraph(expected[3..6]));
+        await Task.Delay(100);
+        Assert(requests.Count == 3 && session.Notes!.BySentence![0] == null &&
+            ReferenceEquals(session.Notes.BySentence[3],expected[3]) && window.Label.Text.Contains("3 / 10") &&
+            window.Progress.Value == 3 && !window.Progress.IsIndeterminate, "publish second batch first");
+        var fourth = (LessonView)((Border)window.SentenceRows.Children[3]).Child;
+        fourth.SentenceToggle.IsChecked = true;
+        responses[2].SetResult(Lesson.ForParagraph(expected[6..9]));
+        await Task.Delay(100);
+        Assert(requests.Count == 4 && requests[3] == lines[9] && window.Label.Text.Contains("6 / 10") &&
+            fourth.Details.IsVisible, "progressive rendering keeps open lesson");
+        responses[3].SetResult(expected[9]);
+        responses[0].SetResult(Lesson.ForParagraph(expected[..3]));
+        await task.WaitAsync(TimeSpan.FromSeconds(2));
+        Assert(session.CompletedSentences == 10 && engine.Requests == images+1 && requests.Count == 4 &&
+            expected.Select((n,i) => ReferenceEquals(n,session.Notes!.BySentence![i])).All(ok => ok),
+            "ordered lessons, no duplicate image or text");
+        var stale = new TaskCompletionSource<Lesson>();
+        engine.Explain = () => stale.Task;
+        int calls = engine.Explanations;
+        var cancelled = session.TranslateAsync([5],DateTime.Now);
+        session.Cancel();
+        await cancelled.WaitAsync(TimeSpan.FromSeconds(1));
+        stale.SetResult(Lesson.ForParagraph(expected[..3]));
+        await Task.Delay(60);
+        Assert(engine.Explanations == calls+2 && session.CompletedSentences == 0 && session.Stage == Work.Idle,
+            "cancel both requests and ignore late batches");
+        Console.WriteLine("PASS desktop ten-sentence 3+3+3+1, two in flight, progressive out-of-order results and cancellation");
     }
 
     // Render real WPF content over a synthetic desktop, never a user's screenshot.

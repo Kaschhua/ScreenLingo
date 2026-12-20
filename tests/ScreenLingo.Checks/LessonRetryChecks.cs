@@ -44,11 +44,12 @@ internal static partial class ApiChecks
                 return answer(requests.Count);
             });
             using var client = new HttpClient(handler);
+            var failures = new List<LessonFailure>();
             var session = new ReadingSession(new ApiEngine(profile, Dummy, client), (duration, _) =>
             {
                 pauses.Add(duration.TotalSeconds);
                 return Task.CompletedTask;
-            });
+            },failures.Add);
             await session.SwitchAsync(true);
             async Task Run(Func<int,HttpResponseMessage> response)
             {
@@ -94,6 +95,15 @@ internal static partial class ApiChecks
             });
             Check(Complete() && requests.Count == 3 && requests[1].Contains(pairs[0].Source) &&
                 !requests[1].Contains(pairs[2].Source) && OnlyThird(requests[2]), "截断后拆分");
+            foreach (int status in new[] {408,504})
+            {
+                await Run(n => n == 1 ? Response("",status) : Reply(n == 2 ? firstTwo : third));
+                Check(Complete() && requests.Count == 3 && !requests[1].Contains(pairs[2].Source) &&
+                    OnlyThird(requests[2]) && failures.Last().HttpStatus == status &&
+                    failures.Last().Sentences.SequenceEqual([1,2,3]), "超时拆分并记录来源");
+            }
+            await Run(_ => Response("",504));
+            Check(requests.Count == 4 && session.LessonError!.Contains("已重试 3 次"), "超时拆分共享总预算");
             await Run(n =>
             {
                 if (n > 1) return Reply(Program.NotesJson);

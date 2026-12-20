@@ -1,5 +1,6 @@
 using System;
 using System.Diagnostics;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -10,7 +11,8 @@ internal enum Work { Idle, Translating, Explaining }
 
 // All public methods and continuations run on the UI thread. Never trust a cancelled
 // engine to stop immediately: every completion must also match the active operation.
-internal sealed class ReadingSession(ITranslationEngine engine, Func<TimeSpan, CancellationToken, Task>? delay = null)
+internal sealed class ReadingSession(ITranslationEngine engine, Func<TimeSpan, CancellationToken, Task>? delay = null,
+    Action<LessonFailure>? diagnose = null)
 {
     private ITranslationEngine _engine = engine;
 
@@ -33,6 +35,9 @@ internal sealed class ReadingSession(ITranslationEngine engine, Func<TimeSpan, C
     public Lesson? Notes { get; private set; }
     public const int LessonLimit = 1500;
     public const int MaxLessonRetries = 3;
+    public const int LessonBatchSize = 3;
+    private const int ParallelBatches = 2;
+    public int CompletedSentences => Notes?.BySentence?.Count(row => row != null) ?? 0;
     public string? RetryStatus { get; private set; }
     public string? RetryReason { get; private set; }
     public int? SentenceIndex { get; private set; }
@@ -165,61 +170,91 @@ internal sealed class ReadingSession(ITranslationEngine engine, Func<TimeSpan, C
         // Retain original row positions. A subset request uses its own consecutive IDs.
         int[] missing = index.HasValue ? [index.Value] : pairs == null ? [0] :
             Enumerable.Range(0, pairs.Length).Where(i => Notes?.BySentence?[i] == null).ToArray();
-        int batchSize = missing.Length;
         bool level = HasBasics;
+        var service = _engine;
+        var initial = new Queue<int[]>(missing.Chunk(LessonBatchSize));
+        var pending = new List<Task<BatchResult>>();
+        var recovery = new Queue<(int[] Rows, TranslationException Error)>();
         int retries = 0;
+        TimeSpan cooldown = TimeSpan.Zero;
         Changed?.Invoke();
         try
         {
-            while (missing.Length > 0 && _active == operation)
+            // Only this loop mutates session state. Responses may arrive in any order.
+            while (_active == operation && (initial.Count + pending.Count + recovery.Count > 0))
             {
-                var batch = missing.Take(batchSize).ToArray();
-                var request = pairs == null || batch.Length == pairs.Length ? input :
-                    Translation.Group(batch.Select(i => pairs[i]).ToArray());
-                TimeSpan? retryAfter = null;
-                try
+                // A service cooldown applies to all subsequent calls. Still publish in-flight results.
+                if (cooldown > TimeSpan.Zero && pending.Count == 0 && initial.Count > 0)
                 {
-                    var lesson = await _engine.ExplainAsync(request, operation.Token, level);
+                    RetryStatus = "服务要求稍后继续，正在等待…";
+                    Changed?.Invoke();
+                    await (delay ?? Task.Delay)(cooldown, operation.Token);
                     if (_active != operation) return;
-                    if (pairs == null)
-                    {
-                        Notes = lesson;
-                        break;
-                    }
-                    var rows = Notes?.BySentence is { } previous ? (Lesson?[])previous.Clone() : new Lesson?[pairs.Length];
-                    if (batch.Length == 1 && lesson.BySentence == null)
-                        rows[batch[0]] = lesson;
-                    else if (lesson.BySentence is { } returned && returned.Length == batch.Length)
-                        for (int j = 0; j < batch.Length; j++) rows[batch[j]] = returned[j];
-                    else
-                        throw new TranslationException("讲解句数与请求不符。", LessonRetry.Transient);
-                    Notes = Lesson.ForParagraph(rows);
-                    missing = missing.Where(i => rows[i] == null).ToArray();
-                    if (missing.Length == 0) break;
-                    RetryReason = batch.Any(i => rows[i] == null) ? "部分讲解缺失或与原文不符。" : null;
+                    cooldown = TimeSpan.Zero;
+                    RetryStatus = RetryReason = null;
+                    Changed?.Invoke();
                 }
-                catch (TranslationException ex) when (ex.Retry != LessonRetry.Never)
+                while (cooldown == TimeSpan.Zero && pending.Count < ParallelBatches && initial.TryDequeue(out var batch))
+                    pending.Add(Fetch(batch));
+
+                // Finish initial work before spending the shared recovery budget.
+                if (pending.Count == 0)
                 {
+                    var (rows, reason) = recovery.Dequeue();
+                    if (retries >= MaxLessonRetries)
+                    {
+                        int remaining = pairs == null ? 1 : pairs.Length - CompletedSentences;
+                        throw new TranslationException($"已重试 {retries} 次，" +
+                            (pairs != null && index == null ? $"仍有 {remaining} 句未完成。" : "讲解仍未完成。") + reason.Message);
+                    }
+                    var pause = TimeSpan.FromSeconds(1 << retries);
+                    if (cooldown > pause) pause = cooldown;
+                    cooldown = TimeSpan.Zero;
+                    string scope = pairs == null ? "" : $"第 {string.Join("、", rows.Select(i => i+1))} 句";
+                    RetryReason = reason.Message;
+                    RetryStatus = $"正在重试{scope}讲解  ·  {++retries}/{MaxLessonRetries}";
+                    Changed?.Invoke();
+                    await (delay ?? Task.Delay)(pause, operation.Token);
                     if (_active != operation) return;
-                    RetryReason = ex.Message;
-                    retryAfter = ex.RetryAfter;
-                    if (ex.Retry == LessonRetry.Truncated)
-                        batchSize = Math.Max(1, (batch.Length + 1) / 2);
+                    pending.Add(Fetch(rows));
                 }
 
-                // The entire operation shares one budget, including split batches and partial results.
-                if (retries >= MaxLessonRetries)
-                    throw new TranslationException($"已重试 {retries} 次，" +
-                        (pairs != null && index == null ? $"仍有 {missing.Length} 句未完成。" : "讲解仍未完成。") +
-                        RetryReason);
-                var pause = TimeSpan.FromSeconds(1 << retries);
-                if (retryAfter is { } minimum && minimum > pause) pause = minimum;
-                retries++;
-                string scope = pairs == null ? "讲解" : missing.Length == 1 ? $"第 {missing[0]+1} 句讲解" :
-                    $"剩余 {missing.Length} 句讲解";
-                RetryStatus = $"正在重试{scope}  ·  {retries}/{MaxLessonRetries}";
-                Changed?.Invoke();
-                await (delay ?? Task.Delay)(pause, operation.Token);
+                var completed = await Task.WhenAny(pending).WaitAsync(operation.Token);
+                pending.Remove(completed);
+                if (_active != operation) return;
+                var response = await completed;
+                var failed = response.Rows;
+                var error = response.Error;
+                if (response.Value is { } lesson)
+                {
+                    if (pairs == null) { Notes = lesson; break; }
+                    var merged = Notes?.BySentence is { } cached ? (Lesson?[])cached.Clone() : new Lesson?[pairs.Length];
+                    if (failed.Length == 1 && lesson.BySentence == null)
+                        merged[failed[0]] = lesson;
+                    else if (lesson.BySentence is { } returned && returned.Length == failed.Length)
+                        for (int j = 0; j < failed.Length; j++) merged[failed[j]] = returned[j];
+                    else error = new TranslationException("讲解句数与请求不符。", LessonRetry.Transient) { Kind = FailureKind.InvalidResponse };
+                    Notes = Lesson.ForParagraph(merged);
+                    failed = failed.Where(i => merged[i] == null).ToArray();
+                    if (failed.Length > 0)
+                        error ??= new TranslationException("部分讲解缺失或与原文不符。", LessonRetry.Transient) { Kind = FailureKind.Partial };
+                }
+                if (error != null)
+                {
+                    var kind = error.Retry == LessonRetry.Truncated ? FailureKind.Truncated : error.Kind;
+                    diagnose?.Invoke(new LessonFailure(kind, error.HttpStatus, failed.Select(i => i+1).ToArray(),
+                        retries, response.ElapsedMs));
+                    if (error.Retry == LessonRetry.Never) throw error;
+                    int size = error.Retry is LessonRetry.Timeout or LessonRetry.Truncated ? (failed.Length+1)/2 : failed.Length;
+                    foreach (var subset in failed.Chunk(size)) recovery.Enqueue((subset,error));
+                    if (error.RetryAfter is { } minimum && minimum > cooldown)
+                    {
+                        cooldown = minimum;
+                        RetryReason = error.Message;
+                    }
+                }
+                if (_active != operation) return;
+                if (pending.Count + initial.Count + recovery.Count > 0) Changed?.Invoke();
             }
             if (_active != operation) return;
             SentenceIndex = null;
@@ -228,6 +263,7 @@ internal sealed class ReadingSession(ITranslationEngine engine, Func<TimeSpan, C
         catch (Exception ex)
         {
             if (_active != operation) return;
+            operation.Cancel();
             if (index != null) SentenceError = UserMessage(ex);
             else LessonError = UserMessage(ex);
         }
@@ -236,7 +272,25 @@ internal sealed class ReadingSession(ITranslationEngine engine, Func<TimeSpan, C
         RetryStatus = RetryReason = null;
         Stage = Work.Idle;
         Changed?.Invoke();
+
+        async Task<BatchResult> Fetch(int[] rows)
+        {
+            var started = Stopwatch.StartNew();
+            try
+            {
+                var request = pairs == null || rows.Length == pairs.Length ? input :
+                    Translation.Group(rows.Select(i => pairs[i]).ToArray());
+                var value = await service.ExplainAsync(request, operation.Token, level);
+                return new(rows, value, null, started.ElapsedMilliseconds);
+            }
+            catch (Exception ex)
+            {
+                return new(rows, null, ex as TranslationException ?? new TranslationException(UserMessage(ex)), started.ElapsedMilliseconds);
+            }
+        }
     }
+
+    private sealed record BatchResult(int[] Rows, Lesson? Value, TranslationException? Error, long ElapsedMs);
 
     private static string UserMessage(Exception ex) => ex is TranslationException
         ? ex.Message : "未能完成请求，请检查翻译服务设置和网络连接。";

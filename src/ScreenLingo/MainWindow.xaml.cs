@@ -40,7 +40,7 @@ public partial class MainWindow : Window
         string? warning = null;
         _prefs = store?.Load(out warning) ?? new Preferences();
         _previewMist = previewMist && _prefs.Theme != "glass";
-        _session = session ?? new ReadingSession(_prefs.Engine());
+        _session = session ?? new ReadingSession(_prefs.Engine(), diagnose: LessonFailure.Record);
         InitializeComponent();
         StateChanged += (_, _) => { UpdateCaption(); UpdateCompactHeight(); };
         SetupCompactSizing();
@@ -311,12 +311,16 @@ public partial class MainWindow : Window
         if (IsCompact) Go.ToolTip += $"\n{ProviderLabel.Text}\n{Privacy.Text}";
         Stop.Visibility = VisibleIf(busy);
         Progress.Visibility = busy ? Visibility.Visible : Visibility.Hidden;
-        Progress.IsIndeterminate = busy;
+        int total = _session.Stage == Work.Explaining && _session.SentenceIndex == null
+            ? result?.Sentences?.Length ?? 0 : 0;
+        Progress.IsIndeterminate = busy && total == 0;
+        Progress.Maximum = Math.Max(1,total);
+        Progress.Value = total == 0 ? 0 : _session.CompletedSentences;
         ShowActivity(busy);
         _timer.IsEnabled = busy;
         UpdateTime();
         RetryBanner.Visibility = VisibleIf(_session.RetryStatus != null);
-        RetryProgress.Text = _session.RetryStatus;
+        RetryProgress.Text = _session.RetryStatus == null ? "" : $"{_session.RetryStatus}\n{_session.RetryReason}";
         RetryBanner.ToolTip = _session.RetryReason;
         var error = _captureError ?? _session.Error ?? (_session.Study && !previous ? _session.LessonError ?? _session.SentenceError : null);
         Alert.Visibility = VisibleIf(error != null);
@@ -368,7 +372,8 @@ public partial class MainWindow : Window
         bool changed = !ReferenceEquals(result, _shown) || !ReferenceEquals(_shownNotes, _session.Notes);
         if (paragraph)
         {
-            Label.Text += $"   ·   {result.Sentences!.Length} 句";
+            if (total > 0) Label.Text = $"生成讲解  {_session.CompletedSentences} / {total} 句";
+            else Label.Text += $"   ·   {result.Sentences!.Length} 句";
             ShowParagraph(result, changed);
         }
         else if (changed)

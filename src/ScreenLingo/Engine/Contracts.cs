@@ -35,12 +35,15 @@ public sealed record GrammarPoint(string Quote, string Pattern, string Note,
     string Example = "", string ExampleZh = "", string Level = "focus", string Canonical = "");
 public sealed record Word(string Surface, string Lemma, string Reading, string Pos, string Meaning,
     string Level = "focus");
-internal enum LessonRetry { Never, Transient, Truncated }
+internal enum LessonRetry { Never, Transient, Truncated, Timeout }
+internal enum FailureKind { Other, ClientTimeout, ServiceTimeout, Http, Connection, InvalidResponse, Truncated, Partial, CliTimeout }
 
 public sealed class TranslationException(string message) : Exception(message)
 {
     internal LessonRetry Retry { get; }
     internal TimeSpan? RetryAfter { get; }
+    internal FailureKind Kind { get; init; }
+    internal int? HttpStatus { get; init; }
 
     internal TranslationException(string message, LessonRetry retry, TimeSpan? retryAfter = null) : this(message)
     {

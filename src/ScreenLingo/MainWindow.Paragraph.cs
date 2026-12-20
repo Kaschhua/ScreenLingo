@@ -51,7 +51,8 @@ public partial class MainWindow
             else view = (LessonView)((Border)SentenceRows.Children[i]).Child;
             view.SetSentenceMode(study);
             view.SetReadings(study && ParagraphReadings.IsChecked == true);
-            if (create || redraw)
+            if (create || (redraw && (ReferenceEquals(_shownNotes, _session.Notes) ||
+                !ReferenceEquals(_shownNotes?.BySentence?[i], note))))
             {
                 view.SetSize(_prefs.TextSize);
                 view.Present(pair, note, _prefs);
@@ -61,7 +62,7 @@ public partial class MainWindow
             bool pending = _session.Stage == Work.Explaining && (_session.SentenceIndex == null || _session.SentenceIndex == i);
             bool tooLong = pair.Source.Length > ReadingSession.LessonLimit;
             string? message = note != null ? null :
-                pending ? _session.RetryStatus ?? "正在生成讲解…" :
+                pending ? "正在生成讲解…" :
                 tooLong ? "这一句超过 1500 字符，请缩小选区。" :
                 _session.LessonError != null ? (_session.Notes == null ? "讲解未完成，可在上方重试。" : "可只补充本句，或在上方重试全部缺失句。") :
                 _session.SentenceIndex == i && _session.SentenceError != null ? _session.SentenceError :

@@ -96,8 +96,8 @@ public partial class MainWindow
         ProviderLabel.Text = api != null ? $"{api.Label}  ·  {api.Model}" : "Codex CLI";
         ProviderLabel.ToolTip = api?.Endpoint.AbsoluteUri ?? ProviderLabel.Text;
         Privacy.Text = api != null
-            ? $"图片发往 {api.Endpoint.IdnHost}，讲解另发文本。\n讲解失败最多重试 {ReadingSession.MaxLessonRetries} 次，按 API 账户计费。"
-            : $"选区图片和讲解文本通过 Codex 分开发送。\n讲解失败最多重试 {ReadingSession.MaxLessonRetries} 次，消耗账户额度。";
+            ? $"图片发往 {api.Endpoint.IdnHost}，讲解每批最多 {ReadingSession.LessonBatchSize} 句。\n整轮最多重试 {ReadingSession.MaxLessonRetries} 次，按 API 账户计费。"
+            : $"图片与讲解文本分开发送，讲解每批最多 {ReadingSession.LessonBatchSize} 句。\n整轮最多重试 {ReadingSession.MaxLessonRetries} 次，消耗账户额度。";
     }
 
     private void OpenSettings(object sender, RoutedEventArgs e)
