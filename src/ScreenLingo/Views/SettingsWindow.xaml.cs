@@ -22,8 +22,10 @@ internal partial class SettingsWindow : Window
     private readonly Func<string, bool> _hasCredential;
     private bool _loading = true;
     private bool _hasKey;
-    private string Provider => DeepSeek.IsChecked == true ? "deepseek" :
-        OpenAI.IsChecked == true ? "openai" : Custom.IsChecked == true ? "custom" : "cli";
+    private string ApiId => OpenAI.IsChecked == true ? "openai" : Custom.IsChecked == true ? "custom" : "deepseek";
+    private string Provider => Api.IsChecked == true ? ApiId : "cli";
+    private AgentCli Agent => new(Claude.IsChecked == true ? "claude" :
+        OtherAgent.IsChecked == true ? "custom" : "codex", AgentExe.Text.Trim());
     private ApiProfile Draft() => new(Provider, BaseAddress.Text, Model.Text,
         Responses.IsChecked == true ? "responses" : "chat");
     private string SourceLanguage => Japanese.IsChecked == true ? "ja" : English.IsChecked == true ? "en" : "auto";
@@ -42,18 +44,12 @@ internal partial class SettingsWindow : Window
         (current.HasBasics ? HasBasics : Beginner).IsChecked = true;
         FoldMasteredWords.IsChecked = current.FoldMasteredWords;
         FoldMasteredGrammar.IsChecked = current.FoldMasteredGrammar;
-        try
-        {
-            var path = CodexEngine.FindExecutable();
-            var version = System.Diagnostics.FileVersionInfo.GetVersionInfo(path).ProductVersion;
-            CliPath.Text = $"已检测到 Codex CLI  {version}".TrimEnd();
-            CliPath.ToolTip = path;
-            CliLocation.Text = path;
-            CliLocation.ToolTip = path;
-        }
-        catch (Exception) { CliPath.Text = "未检测到 Codex CLI，请检查安装路径。"; }
+        AgentExe.Text = current.Agent.Executable;
+        (current.Agent.Id switch { "claude" => Claude, "custom" => OtherAgent, _ => Codex }).IsChecked = true;
+        var last = current.Provider == "cli" ? current.LastApi : current.Provider;
+        (last switch { "openai" => OpenAI, "custom" => Custom, _ => DeepSeek }).IsChecked = true;
         _loading = false;
-        (current.Provider switch { "deepseek" => DeepSeek, "openai" => OpenAI, "custom" => Custom, _ => Cli }).IsChecked = true;
+        (current.Provider == "cli" ? Cli : Api).IsChecked = true;
         (current.Language switch { "ja" => Japanese, "en" => English, _ => AutoLang }).IsChecked = true;
         SelectKey.Text = current.SelectShortcut;
         RunKey.Text = current.TranslateShortcut;
@@ -113,6 +109,32 @@ internal partial class SettingsWindow : Window
         TestMessage.Text = "";
     }
 
+    private void BrowseAgent(object sender, RoutedEventArgs e)
+    {
+        var picker = new Microsoft.Win32.OpenFileDialog { Title = "选择可信的 CLI 适配程序", Filter = "应用程序 (*.exe)|*.exe" };
+        if (picker.ShowDialog(this) == true) AgentExe.Text = picker.FileName;
+    }
+
+    private void ShowAgent()
+    {
+        bool custom = Agent.Id == "custom";
+        AgentPicker.Visibility = custom ? Visibility.Visible : Visibility.Collapsed;
+        DetectedAgent.Visibility = custom ? Visibility.Collapsed : Visibility.Visible;
+        AgentHint.Text = custom
+            ? "只选择可信的适配程序。程序将以当前用户权限运行，读取图片或讲解文本，须支持译读的 JSON 输入输出格式。"
+            : $"使用本机已登录的 {Agent.Label} 发送图片及讲解文本，消耗账户额度。";
+        if (custom) return;
+        CliLocation.Text = "";
+        CliPath.ToolTip = null;
+        try
+        {
+            var path = Agent.Resolve();
+            CliPath.Text = $"已检测到 {Agent.Label}  {System.Diagnostics.FileVersionInfo.GetVersionInfo(path).ProductVersion}".TrimEnd();
+            CliPath.ToolTip = CliLocation.ToolTip = CliLocation.Text = path;
+        }
+        catch (Exception) { CliPath.Text = $"未检测到 {Agent.Label}，请检查安装路径。"; }
+    }
+
     private void ServiceChanged(object sender, RoutedEventArgs e)
     {
         if (_loading) return;
@@ -120,7 +142,8 @@ internal partial class SettingsWindow : Window
         bool api = Provider != "cli", custom = Provider == "custom";
         CliFields.Visibility = api ? Visibility.Collapsed : Visibility.Visible;
         ApiFields.Visibility = api ? Visibility.Visible : Visibility.Collapsed;
-        if (api)
+        if (!api) ShowAgent();
+        else
         {
             var profile = _current.For(Provider);
             BaseAddress.IsReadOnly = !custom;
@@ -223,9 +246,13 @@ internal partial class SettingsWindow : Window
 
     private string? ApiProblem()
     {
-        if (Provider == "cli") return null;
         try
         {
+            if (Provider == "cli")
+            {
+                if (Agent.Id != "codex") Agent.Resolve();
+                return null;
+            }
             var profile = Draft().Validate();
             if (Forget.IsChecked == true && _hasKey) return null;
             if (profile.Provider == "deepseek" && profile.Model == "deepseek-v4-pro")
@@ -250,6 +277,8 @@ internal partial class SettingsWindow : Window
         var selected = api ? _current.Select(Draft()) : _current with { Provider = "cli" };
         var updated = selected with
         {
+            Agent = api ? _current.Agent : Agent,
+            LastApi = ApiId,
             Language = SourceLanguage, Theme = Theme, FrameStyle = FrameStyle,
             MistTransparency = (int)Transparency.Value,
             MistSoftness = (int)Softness.Value, MistContrast = ProtectText.IsChecked == true,
@@ -278,7 +307,7 @@ internal partial class SettingsWindow : Window
         try
         {
             var profile = Provider == "cli" ? null : Draft().Validate();
-            ITranslationEngine engine = profile == null ? new CodexEngine(SourceLanguage)
+            ITranslationEngine engine = profile == null ? Agent.Create(SourceLanguage)
                 : new ApiEngine(profile, Secret.Password.Length == 0 ?
                     ApiCredential.Read(profile.CredentialTarget) ?? "" : Secret.Password.Trim(), _testClient, SourceLanguage);
             var result = await engine.TranslateAsync(SampleImage(SourceLanguage), cancel.Token);

@@ -22,6 +22,18 @@ internal static partial class Program
         Console.OutputEncoding = Encoding.UTF8;
         try
         {
+            if (args.Length == 0 && Environment.GetEnvironmentVariable("YIDU_CLI_PROTOCOL") == "1" && Console.IsInputRedirected)
+            {
+                using var request = JsonDocument.Parse(Console.ReadLine()!);
+                var root = request.RootElement;
+                Assert(root.GetProperty("prompt").GetString()!.Length > 0 &&
+                    root.GetProperty("schema").ValueKind == JsonValueKind.Object, "adapter payload");
+                var image = root.GetProperty("imageBase64");
+                if (image.ValueKind == JsonValueKind.String && image.GetBytesFromBase64()[0] == 255)
+                    Thread.Sleep(10000);
+                Console.WriteLine(image.ValueKind == JsonValueKind.Null ? NotesJson : PairsJson);
+                return 0;
+            }
             if (args.Length == 1 && args[0] == "--live")
             {
                 var samples = new[] { "雨が降りそうなので、傘を持っていこう。", "We missed the last train by two minutes.", "明日は\n晴れる" };

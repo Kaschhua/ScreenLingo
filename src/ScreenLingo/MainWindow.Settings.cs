@@ -93,7 +93,7 @@ public partial class MainWindow
         else if (_shown != null) LessonContent.Present(_shown, _shownNotes, _prefs);
         Languages.Text = (_prefs.Language switch { "ja" => "日语", "en" => "英语", _ => "自动" }) + "  →  简体中文";
         var api = _prefs.Active;
-        ProviderLabel.Text = api != null ? $"{api.Label}  ·  {api.Model}" : "Codex CLI";
+        ProviderLabel.Text = api != null ? $"{api.Label}  ·  {api.Model}" : _prefs.Agent.Label;
         ProviderLabel.ToolTip = api?.Endpoint.AbsoluteUri ?? ProviderLabel.Text;
         Privacy.Text = api != null
             ? $"图片发往 {api.Endpoint.IdnHost}，讲解每批最多 {ReadingSession.LessonBatchSize} 句。\n整轮最多重试 {ReadingSession.MaxLessonRetries} 次，按 API 账户计费。"
@@ -139,7 +139,8 @@ public partial class MainWindow
                 return msg;
             warning = msg;
         }
-        bool switchEngine = original.Active != next.Active || original.Language != next.Language || newKey != null;
+        bool switchEngine = original.Active != next.Active || (next.Active == null && original.Agent != next.Agent)
+            || original.Language != next.Language || newKey != null;
         try
         {
             _store?.Save(next);

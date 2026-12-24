@@ -109,16 +109,26 @@
                     <StackPanel x:Name="ServiceFields">
                         <TextBlock Text="翻译引擎" Style="{StaticResource Caption}"/>
                         <Border Style="{StaticResource Segmented}">
-                            <UniformGrid Columns="4">
-                                <RadioButton x:Name="Cli" GroupName="engine" Style="{StaticResource Tab}" Content="Codex CLI" Checked="ServiceChanged"/>
-                                <RadioButton x:Name="DeepSeek" GroupName="engine" Style="{StaticResource Tab}" Content="DeepSeek" Checked="ServiceChanged"/>
-                                <RadioButton x:Name="OpenAI" GroupName="engine" Style="{StaticResource Tab}" Content="OpenAI" Checked="ServiceChanged"/>
-                                <RadioButton x:Name="Custom" GroupName="engine" Style="{StaticResource Tab}" Content="自定义" Checked="ServiceChanged"/>
+                            <UniformGrid Columns="2">
+                                <RadioButton x:Name="Cli" GroupName="engine" Style="{StaticResource Tab}" Content="Agent CLI" Checked="ServiceChanged"/>
+                                <RadioButton x:Name="Api" GroupName="engine" Style="{StaticResource Tab}" Content="API" Checked="ServiceChanged"/>
                             </UniformGrid>
                         </Border>
-                        <StackPanel x:Name="CliFields" Margin="0,10,0,0">
-                            <TextBlock Style="{StaticResource Note}" Text="使用本机已登录的 Codex 发送选区图片和讲解文本，消耗账户额度。"/>
-                            <Border Margin="0,12,0,0" Background="{DynamicResource Footer}" Padding="12" CornerRadius="7">
+                        <StackPanel x:Name="CliFields">
+                            <TextBlock Style="{StaticResource Caption}" Text="本机工具"/>
+                            <Border Style="{StaticResource Segmented}">
+                                <UniformGrid Columns="3">
+                                    <RadioButton x:Name="Codex" GroupName="agent" Style="{StaticResource Tab}" Content="Codex" Checked="ServiceChanged"/>
+                                    <RadioButton x:Name="Claude" GroupName="agent" Style="{StaticResource Tab}" Content="Claude Code" Checked="ServiceChanged"/>
+                                    <RadioButton x:Name="OtherAgent" GroupName="agent" Style="{StaticResource Tab}" Content="自定义" Checked="ServiceChanged"/>
+                                </UniformGrid>
+                            </Border>
+                            <TextBlock x:Name="AgentHint" Style="{StaticResource Note}" Margin="0,10,0,0"/>
+                            <DockPanel x:Name="AgentPicker" Margin="0,10,0,0" Visibility="Collapsed">
+                                <Button DockPanel.Dock="Right" Style="{StaticResource Flat}" Content="浏览…" Click="BrowseAgent" Margin="6,0,0,0"/>
+                                <TextBox x:Name="AgentExe" MaxLength="1024" TextChanged="ResetTest" AutomationProperties.Name="CLI 适配程序路径"/>
+                            </DockPanel>
+                            <Border x:Name="DetectedAgent" Margin="0,12,0,0" Background="{DynamicResource Footer}" Padding="12" CornerRadius="7">
                                 <StackPanel>
                                     <TextBlock x:Name="CliPath" FontWeight="SemiBold" TextWrapping="Wrap"/>
                                     <TextBlock x:Name="CliLocation" Style="{StaticResource Note}" Margin="0,3,0,0" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"/>
@@ -126,6 +136,14 @@
                             </Border>
                         </StackPanel>
                         <StackPanel x:Name="ApiFields" Visibility="Collapsed">
+                            <TextBlock Style="{StaticResource Caption}" Text="服务提供商"/>
+                            <Border Style="{StaticResource Segmented}">
+                                <UniformGrid Columns="3">
+                                    <RadioButton x:Name="DeepSeek" GroupName="provider" Style="{StaticResource Tab}" Content="DeepSeek" Checked="ServiceChanged"/>
+                                    <RadioButton x:Name="OpenAI" GroupName="provider" Style="{StaticResource Tab}" Content="OpenAI" Checked="ServiceChanged"/>
+                                    <RadioButton x:Name="Custom" GroupName="provider" Style="{StaticResource Tab}" Content="自定义" Checked="ServiceChanged"/>
+                                </UniformGrid>
+                            </Border>
                             <TextBlock Style="{StaticResource Caption}" Text="服务基址  ·  Base URL" Margin="0,12,0,5"/>
                             <TextBox x:Name="BaseAddress" MaxLength="2048" AutomationProperties.Name="Base URL" TextChanged="AddressChanged"/>
                             <TextBlock x:Name="CustomHint" Style="{StaticResource Note}" Margin="0,4,0,0" Text="请填写可信的 HTTPS 地址，按需保留 /v1。程序会自动追加协议路径。"/>

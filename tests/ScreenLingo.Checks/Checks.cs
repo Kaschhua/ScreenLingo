@@ -80,8 +80,36 @@ internal static partial class Program
         HotkeyChecks.Run();
         PlacementChecks.Run();
         CheckPreferences();
+        CheckAgentCli().GetAwaiter().GetResult();
         Console.WriteLine("PASS API request/response, cancellation, provider errors, hotkey swaps, conflicts and preferences");
         if (args.Length == 1) Preview();
+    }
+
+    private static async Task CheckAgentCli()
+    {
+        var agent = new AgentCli("custom", Path.Combine(AppContext.BaseDirectory,"ScreenLingo.Checks.exe"));
+        var store = new PreferenceStore(Path.GetFullPath("artifacts/checks/agent-settings.json"));
+        store.Save(new Preferences { Agent=agent, LastApi="openai" });
+        var restored = store.Load(out var warning);
+        Assert(warning == null && restored.Agent == agent && restored.LastApi=="openai", "remember both provider choices");
+        var engine = restored.Engine();
+        var translated = await engine.TranslateAsync([1,2], default);
+        var notes = await engine.ExplainAsync(translated,default);
+        Assert(notes.BySentence?.Length == 3, "adapter process reads screenshot and lesson input");
+        using var cancel = new CancellationTokenSource(200);
+        try
+        {
+            await engine.TranslateAsync([255],cancel.Token).WaitAsync(TimeSpan.FromSeconds(3));
+            throw new Exception("adapter ignored cancellation");
+        }
+        catch (OperationCanceledException) when (cancel.IsCancellationRequested) { }
+        var input = AgentProcess.Input(true,"sample","{}",[1,2]);
+        using var message = System.Text.Json.JsonDocument.Parse(input);
+        Assert(message.RootElement.GetProperty("message").GetProperty("content")[0].GetProperty("source")
+            .GetProperty("data").GetString()=="AQI=", "Claude image payload");
+        var output = System.Text.Json.JsonSerializer.Serialize(new { type="result", is_error=false, result=PairsJson });
+        Assert(AgentProcess.ClaudeResult("{\"type\":\"system\"}\n"+output)==PairsJson, "Claude output events");
+        Console.WriteLine("PASS custom CLI process, translation, lesson, cancellation and Claude message format");
     }
 
     private static void CheckPreferences()
@@ -349,6 +377,15 @@ internal static partial class Program
         Assert(saved is { FoldMasteredWords: true, FoldMasteredGrammar: true }, "saved mastery options");
         Assert(saved?.HasBasics == true && saved.Provider == "cli" && typed == null && !forget, "learning preference only");
         dialog.ServiceTab.IsChecked = true;
+        Assert(dialog.Cli.IsChecked == true && dialog.Codex.IsChecked == true && dialog.ApiFields.Visibility == Visibility.Collapsed,
+            "default Agent CLI");
+        dialog.Claude.IsChecked = true;
+        Page("agent-claude");
+        dialog.OtherAgent.IsChecked = true;
+        dialog.Save.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Assert(dialog.Status.Text.Contains("适配程序"), "custom CLI requires executable");
+        dialog.Codex.IsChecked = true;
+        dialog.Api.IsChecked = true;
         dialog.OpenAI.IsChecked = true;
         Page("api");
         dialog.Save.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));

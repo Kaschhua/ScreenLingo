@@ -11,6 +11,8 @@ namespace ScreenLingo.Desktop;
 internal sealed record Preferences
 {
     public string Provider { get; init; } = "cli";
+    public AgentCli Agent { get; init; } = new();
+    public string LastApi { get; init; } = "deepseek";
     public ApiProfile OpenAI { get; init; } = ApiProfile.Default("openai");
     public ApiProfile DeepSeek { get; init; } = ApiProfile.Default("deepseek");
     public ApiProfile? Custom { get; init; }
@@ -61,7 +63,8 @@ internal sealed record Preferences
     {
         if (!GlobalHotkeys.TryNormalize(SelectShortcut ?? "", out var pick)) pick = "";
         if (!GlobalHotkeys.TryNormalize(TranslateShortcut ?? "", out var run) || pick == run) run = "";
-        if (OpenAI?.Provider != "openai" || DeepSeek?.Provider != "deepseek"
+        if (Agent?.Id is not ("codex" or "claude" or "custom") ||
+            OpenAI?.Provider != "openai" || DeepSeek?.Provider != "deepseek"
             || (Custom != null && Custom.Provider != "custom")
             || Provider is not ("cli" or "openai" or "deepseek" or "custom")
             || (Provider == "custom" && Custom == null))
@@ -82,7 +85,7 @@ internal sealed record Preferences
     }
 
     public ITranslationEngine Engine() => Active is { } profile
-        ? new SavedApiEngine(profile.Validate(), Language) : new CodexEngine(Language);
+        ? new SavedApiEngine(profile.Validate(), Language) : Agent.Create(Language);
 
     private sealed class SavedApiEngine(ApiProfile profile, string language) : ITranslationEngine
     {
