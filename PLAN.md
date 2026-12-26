@@ -164,6 +164,7 @@
 | [M3.10 精简窗口自适应](M3.10-REPORT.md) | 已交付 | 内容伸缩、工作区限高和玻璃间隙穿透验证 |
 | [M3.11 分批讲解](M3.11-REPORT.md) | 已交付 | 每批最多 3 句、最多 2 批并发、整轮共享 3 次重试及本地诊断 |
 | [M3.12 引擎选择](M3.12-REPORT.md) | 已交付 | Agent CLI 与 API 分组选取，增加 Claude Code 和自定义 CLI 适配入口 |
+| M3.13 Agent CLI 预设 | 计划中 | 自动发现、手动选程序、匹配预设。新增 DeepSeek Harness（dsh）适配验证 |
 | M4 回归交付 | 2～3 天 | 样本对比报告、自包含 Windows x64 程序目录、配置说明与已知限制 |
 
 ### M1 范围调整
@@ -181,6 +182,11 @@
 - [ ] 同词重复加入、同词新例句、不同读音、移除撤销、搜索、退出重启及数据库写入失败均通过。未收藏例句与截图不进入词库，查看学习本不调用模型。
 - [ ] 保留翻译和讲解的独立计时。讲解生成期间可以先读译文，界面可操作，任务可取消。翻译延迟不作为 M1～M4 的交付门槛。
 - [ ] 模拟无字、黑屏、断网、限流、指令注入、错序返回和异常退出。核对不静默换通道、不串用讲解、不遗留临时图片。
+
+**M3.13 预设候选**　保留 Codex CLI、Claude Code，评估 DeepSeek Harness、ZCode、OpenCode、GitHub Copilot CLI、Qwen Code、Kimi CLI 和 Antigravity CLI。按工具和版本验证后才标记可用。
+
+- [ ] DeepSeek Harness 优先验证。按[官方单次任务文档](https://github.com/deepseek-ai/deepseek-harness/blob/master/packages/bundle/headless/README.md)检测 `dsh --profile headless --help`，验证标准输入、最终答复与 `--json` 事件流解析。与现有 DeepSeek API 配置分开。
+- [ ] 在 Windows 上用内置样图验证图片输入和中日文识别，检查任务权限、超时取消、逐句讲解及并发隔离。只通过文本测试时标记为仅文本，暂不开放为截图翻译引擎。
 
 **项目完成后再评估延迟**　M4 交付后再对比各通道在速读和学习模式下的中位耗时、P95、失败率和用量，按实际体验决定优化方向。原先的短句中位耗时 3 秒仅作为后续参考。
 
