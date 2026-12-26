@@ -22,6 +22,23 @@ internal static partial class Program
         Console.OutputEncoding = Encoding.UTF8;
         try
         {
+            if (args.Contains("headless") && args.Contains("--help"))
+            {
+                Console.WriteLine("--json --approval-policy");
+                return 0;
+            }
+            if (args.Contains("--json") && Console.IsInputRedirected)
+            {
+                bool dsh=args.Contains("headless");
+                var prompt=dsh ? Console.In.ReadToEnd() : args[Array.IndexOf(args,"--prompt")+1];
+                bool image=dsh ? prompt.Contains("input.png") : args.Contains("--attach");
+                Assert(dsh ? args.Contains("read-only") && args.Contains("never") : args.Contains("plan"),"permissions");
+                Assert(image==File.Exists("input.png") && (!image || File.ReadAllBytes("input.png").Length==2),"attachment");
+                string response=image ? PairsJson : NotesJson;
+                Console.WriteLine(dsh ? JsonSerializer.Serialize(new {type="final",reason=new {kind="completed"},text=response})
+                    : JsonSerializer.Serialize(new {response}));
+                return 0;
+            }
             if (args.Length == 0 && Environment.GetEnvironmentVariable("YIDU_CLI_PROTOCOL") == "1" && Console.IsInputRedirected)
             {
                 using var request = JsonDocument.Parse(Console.ReadLine()!);

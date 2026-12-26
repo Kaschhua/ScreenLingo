@@ -92,6 +92,40 @@ internal static partial class Program
         store.Save(new Preferences { Agent=agent, LastApi="openai" });
         var restored = store.Load(out var warning);
         Assert(warning == null && restored.Agent == agent && restored.LastApi=="openai", "remember both provider choices");
+        foreach (var preset in AgentPreset.All)
+            Assert(AgentPreset.Match(preset.Id.ToUpperInvariant()+".exe")==preset,"preset matching");
+        Assert(AgentPreset.Match("unknown.exe").Id=="custom","unknown fallback");
+        Assert(new AgentCli("claude",agent.Executable).Manual=="","ignore legacy adapter path");
+        Assert(AgentPreset.Result("opencode","""{"type":"text","part":{"text":"ok"}}""")=="ok","OpenCode event");
+        try
+        {
+            AgentPreset.Result("dsh","""{"type":"final","reason":{"kind":"failed"},"text":"ok"}""");
+            throw new Exception("dsh failure accepted");
+        }
+        catch (System.Text.Json.JsonException) { }
+        using (var work=new CodexWorkspace())
+        {
+            foreach (var id in new[]{"qwen","agy","kimi","opencode","copilot"})
+            {
+                var start=new System.Diagnostics.ProcessStartInfo(agent.Executable){WorkingDirectory=work.Folder};
+                var payload=AgentPreset.Configure(start,id,"test","{}",id=="kimi" ? null : [1,2]);
+                Assert(id switch {
+                    "kimi" => payload!.Contains("test") && start.ArgumentList.Contains("--stdin"),
+                    "qwen" or "agy" => payload!.Contains("AQI=") && start.ArgumentList.Contains("stream-json"),
+                    _ => payload==null && start.ArgumentList.Contains(Path.Combine(work.Folder,"input.png"))
+                },"preset input "+id);
+            }
+        }
+        var zcode=new AgentCli("zcode"){OverridePath=agent.Executable};
+        try { await zcode.Create("ja").TranslateAsync([1],default); throw new Exception("untested preset"); }
+        catch (TranslationException ex) { Assert(ex.Message.Contains("验证"),"require test"); }
+        var checkedEngine=(zcode with { Verified=zcode.Stamp() }).Create("ja");
+        var pair=await checkedEngine.TranslateAsync([1,2],default);
+        Assert((await checkedEngine.ExplainAsync(pair,default)).BySentence?.Length==3,"ZCode attachments");
+        var dsh=new AgentProcess(new AgentCli("dsh"){OverridePath=agent.Executable},"ja",true);
+        Assert(await dsh.CheckHeadless(default),"headless help");
+        var jobs=await Task.WhenAll(dsh.TranslateAsync([1,2],default),dsh.TranslateAsync([1,2],default));
+        Assert((await dsh.ExplainAsync(jobs[0],default)).BySentence?.Length==3,"dsh events and isolation");
         var engine = restored.Engine();
         var translated = await engine.TranslateAsync([1,2], default);
         var notes = await engine.ExplainAsync(translated,default);
@@ -109,7 +143,7 @@ internal static partial class Program
             .GetProperty("data").GetString()=="AQI=", "Claude image payload");
         var output = System.Text.Json.JsonSerializer.Serialize(new { type="result", is_error=false, result=PairsJson });
         Assert(AgentProcess.ClaudeResult("{\"type\":\"system\"}\n"+output)==PairsJson, "Claude output events");
-        Console.WriteLine("PASS custom CLI process, translation, lesson, cancellation and Claude message format");
+        Console.WriteLine("PASS CLI discovery, preset inputs, simulated dsh/ZCode/custom processes, concurrent requests, lessons and cancellation");
     }
 
     private static void CheckPreferences()
@@ -377,14 +411,19 @@ internal static partial class Program
         Assert(saved is { FoldMasteredWords: true, FoldMasteredGrammar: true }, "saved mastery options");
         Assert(saved?.HasBasics == true && saved.Provider == "cli" && typed == null && !forget, "learning preference only");
         dialog.ServiceTab.IsChecked = true;
-        Assert(dialog.Cli.IsChecked == true && dialog.Codex.IsChecked == true && dialog.ApiFields.Visibility == Visibility.Collapsed,
+        Assert(dialog.Cli.IsChecked == true && Equals(dialog.Agents.SelectedValue,"codex") && dialog.ApiFields.Visibility == Visibility.Collapsed,
             "default Agent CLI");
-        dialog.Claude.IsChecked = true;
+        dialog.Agents.SelectedValue="claude";
         Page("agent-claude");
-        dialog.OtherAgent.IsChecked = true;
+        dialog.Agents.SelectedValue="dsh";
+        Page("agent-dsh");
+        dialog.SelectAgent("zcode",Path.Combine(AppContext.BaseDirectory,"ScreenLingo.Checks.exe"));
+        dialog.Save.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Assert(dialog.Status.Text.Contains("测试") && dialog.AgentJson.Text.Contains("zcode"),"block unverified preset");
+        dialog.Agents.SelectedValue="custom";
         dialog.Save.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         Assert(dialog.Status.Text.Contains("适配程序"), "custom CLI requires executable");
-        dialog.Codex.IsChecked = true;
+        dialog.Agents.SelectedValue="codex";
         dialog.Api.IsChecked = true;
         dialog.OpenAI.IsChecked = true;
         Page("api");

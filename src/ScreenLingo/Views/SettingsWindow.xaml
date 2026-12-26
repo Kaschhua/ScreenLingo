@@ -115,25 +115,68 @@
                             </UniformGrid>
                         </Border>
                         <StackPanel x:Name="CliFields">
-                            <TextBlock Style="{StaticResource Caption}" Text="本机工具"/>
-                            <Border Style="{StaticResource Segmented}">
-                                <UniformGrid Columns="3">
-                                    <RadioButton x:Name="Codex" GroupName="agent" Style="{StaticResource Tab}" Content="Codex" Checked="ServiceChanged"/>
-                                    <RadioButton x:Name="Claude" GroupName="agent" Style="{StaticResource Tab}" Content="Claude Code" Checked="ServiceChanged"/>
-                                    <RadioButton x:Name="OtherAgent" GroupName="agent" Style="{StaticResource Tab}" Content="自定义" Checked="ServiceChanged"/>
-                                </UniformGrid>
-                            </Border>
-                            <TextBlock x:Name="AgentHint" Style="{StaticResource Note}" Margin="0,10,0,0"/>
-                            <DockPanel x:Name="AgentPicker" Margin="0,10,0,0" Visibility="Collapsed">
+                            <DockPanel Margin="0,16,0,0">
                                 <Button DockPanel.Dock="Right" Style="{StaticResource Flat}" Content="浏览…" Click="BrowseAgent" Margin="6,0,0,0"/>
-                                <TextBox x:Name="AgentExe" MaxLength="1024" TextChanged="ResetTest" AutomationProperties.Name="CLI 适配程序路径"/>
+                                <Button DockPanel.Dock="Right" Style="{StaticResource Flat}" Content="刷新" Click="RefreshAgent" Margin="6,0,0,0"/>
+                                <ComboBox x:Name="Agents" SelectedValuePath="Id" DisplayMemberPath="Title" SelectionChanged="AgentChanged"
+                                          AutomationProperties.Name="本机工具" Foreground="{DynamicResource Ink}">
+                                    <ComboBox.Template>
+                                        <ControlTemplate TargetType="ComboBox">
+                                            <Grid>
+                                                <ToggleButton Focusable="False" IsChecked="{Binding IsDropDownOpen,RelativeSource={RelativeSource TemplatedParent},Mode=TwoWay}">
+                                                    <ToggleButton.Template>
+                                                        <ControlTemplate TargetType="ToggleButton">
+                                                            <Border Background="{DynamicResource Field}" BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="8" Padding="12,7">
+                                                                <DockPanel>
+                                                                    <Path DockPanel.Dock="Right" Data="M0,0 L5,5 10,0" VerticalAlignment="Center" Stroke="{DynamicResource Accent}" StrokeThickness="1.6"/>
+                                                                    <TextBlock Text="{Binding SelectedItem.Title,RelativeSource={RelativeSource AncestorType=ComboBox}}" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource Ink}"/>
+                                                                </DockPanel>
+                                                            </Border>
+                                                        </ControlTemplate>
+                                                    </ToggleButton.Template>
+                                                </ToggleButton>
+                                                <Popup x:Name="PART_Popup" IsOpen="{TemplateBinding IsDropDownOpen}" Placement="Bottom" AllowsTransparency="True">
+                                                    <Border Background="{DynamicResource Canvas}" BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="9" Padding="4"
+                                                            MinWidth="{Binding ActualWidth,RelativeSource={RelativeSource TemplatedParent}}">
+                                                        <ScrollViewer MaxHeight="315"><ItemsPresenter/></ScrollViewer>
+                                                    </Border>
+                                                </Popup>
+                                            </Grid>
+                                        </ControlTemplate>
+                                    </ComboBox.Template>
+                                    <ComboBox.ItemContainerStyle>
+                                        <Style TargetType="ComboBoxItem">
+                                            <Setter Property="Template">
+                                                <Setter.Value>
+                                                    <ControlTemplate TargetType="ComboBoxItem">
+                                                        <Border x:Name="Row" Background="Transparent" Padding="10,6" CornerRadius="6">
+                                                            <TextBlock Text="{Binding Title}" Foreground="{DynamicResource Ink}"/>
+                                                        </Border>
+                                                        <ControlTemplate.Triggers>
+                                                            <Trigger Property="IsHighlighted" Value="True"><Setter TargetName="Row" Property="Background" Value="{DynamicResource Soft}"/></Trigger>
+                                                        </ControlTemplate.Triggers>
+                                                    </ControlTemplate>
+                                                </Setter.Value>
+                                            </Setter>
+                                        </Style>
+                                    </ComboBox.ItemContainerStyle>
+                                </ComboBox>
                             </DockPanel>
-                            <Border x:Name="DetectedAgent" Margin="0,12,0,0" Background="{DynamicResource Footer}" Padding="12" CornerRadius="7">
+                            <Border Margin="0,12,0,0" Background="{DynamicResource Footer}" Padding="12" CornerRadius="7">
                                 <StackPanel>
                                     <TextBlock x:Name="CliPath" FontWeight="SemiBold" TextWrapping="Wrap"/>
                                     <TextBlock x:Name="CliLocation" Style="{StaticResource Note}" Margin="0,3,0,0" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"/>
                                 </StackPanel>
                             </Border>
+                            <TextBlock x:Name="AgentHint" Style="{StaticResource Note}" Margin="0,10,0,0"/>
+                            <Expander Header="高级 · 预设 JSON" Foreground="{DynamicResource Ink}" Margin="0,10,0,0">
+                                <StackPanel>
+                                    <TextBlock Style="{StaticResource Note}" Text="可改预设 ID 和程序路径。路径留空时自动查找。"/>
+                                    <TextBox x:Name="AgentJson" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="90" MaxHeight="150"
+                                             VerticalScrollBarVisibility="Auto" TextChanged="JsonChanged" AutomationProperties.Name="CLI 预设 JSON"/>
+                                    <Button Style="{StaticResource Flat}" Content="应用预设" Click="ApplyJson" HorizontalAlignment="Right"/>
+                                </StackPanel>
+                            </Expander>
                         </StackPanel>
                         <StackPanel x:Name="ApiFields" Visibility="Collapsed">
                             <TextBlock Style="{StaticResource Caption}" Text="服务提供商"/>
@@ -174,7 +217,7 @@
                                 <RadioButton x:Name="English" GroupName="source" Style="{StaticResource Tab}" Content="英语" Checked="ResetTest"/>
                             </UniformGrid>
                         </Border>
-                        <TextBlock Style="{StaticResource Note}" Margin="0,10,0,0" Text="测试连接仅发送内置样例图，可能消耗额度。"/>
+                        <TextBlock Style="{StaticResource Note}" Margin="0,10,0,0" Text="测试使用内置样例，不截取桌面，可能消耗额度。"/>
                     </StackPanel>
                 </StackPanel>
                 <StackPanel x:Name="LearningPage" Visibility="Collapsed">
@@ -296,7 +339,7 @@
                 <TextBlock x:Name="Status" Foreground="{DynamicResource WarningText}" TextWrapping="Wrap" FontSize="13" Margin="0,0,0,9" Visibility="Collapsed"/>
                 <DockPanel>
                     <Button x:Name="Test" DockPanel.Dock="Left" Content="测试连接" Style="{StaticResource Flat}" Background="{DynamicResource Soft}" Click="TestService" Padding="12,8"
-                            ToolTip="只发送内置样例图，不会截取桌面。可能消耗服务额度。"/>
+                            ToolTip="使用内置样例，不会截取桌面。可能消耗服务额度。"/>
                     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" HorizontalAlignment="Right">
                         <Button Style="{StaticResource Flat}" Content="取消" Margin="0,0,10,0" IsCancel="True"/>
                         <Button x:Name="Save" Style="{StaticResource Action}" Content="保存设置" Click="SaveSettings"/>

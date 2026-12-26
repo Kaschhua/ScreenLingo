@@ -24,8 +24,10 @@ internal partial class SettingsWindow : Window
     private bool _hasKey;
     private string ApiId => OpenAI.IsChecked == true ? "openai" : Custom.IsChecked == true ? "custom" : "deepseek";
     private string Provider => Api.IsChecked == true ? ApiId : "cli";
-    private AgentCli Agent => new(Claude.IsChecked == true ? "claude" :
-        OtherAgent.IsChecked == true ? "custom" : "codex", AgentExe.Text.Trim());
+    private AgentCli Agent = new();
+    private bool _editingJson;
+    private readonly System.Collections.Generic.Dictionary<string,AgentCli> _choices = new();
+    private record AgentConfig(string Id,string Path);
     private ApiProfile Draft() => new(Provider, BaseAddress.Text, Model.Text,
         Responses.IsChecked == true ? "responses" : "chat");
     private string SourceLanguage => Japanese.IsChecked == true ? "ja" : English.IsChecked == true ? "en" : "auto";
@@ -44,8 +46,9 @@ internal partial class SettingsWindow : Window
         (current.HasBasics ? HasBasics : Beginner).IsChecked = true;
         FoldMasteredWords.IsChecked = current.FoldMasteredWords;
         FoldMasteredGrammar.IsChecked = current.FoldMasteredGrammar;
-        AgentExe.Text = current.Agent.Executable;
-        (current.Agent.Id switch { "claude" => Claude, "custom" => OtherAgent, _ => Codex }).IsChecked = true;
+        Agent=current.Agent;
+        _choices[Agent.Id]=Agent;
+        ListAgents();
         var last = current.Provider == "cli" ? current.LastApi : current.Provider;
         (last switch { "openai" => OpenAI, "custom" => Custom, _ => DeepSeek }).IsChecked = true;
         _loading = false;
@@ -109,30 +112,93 @@ internal partial class SettingsWindow : Window
         TestMessage.Text = "";
     }
 
+    private void ListAgents()
+    {
+        var previous=_loading;
+        _loading=true;
+        Agents.ItemsSource=AgentPreset.All.Select(p =>
+        {
+            bool found=false;
+            try { Choice(p.Id).Resolve(); found=true; } catch (Exception) { }
+            return new { p.Id, Found=found, Title=p.Label+(found ? "  ·  已找到" : "") };
+        }).OrderByDescending(p=>p.Found).ToArray();
+        Agents.SelectedValue=Agent.Id;
+        _loading=previous;
+    }
+
+    private AgentCli Choice(string id) => _choices.TryGetValue(id,out var value) ? value :
+        new AgentCli(id,Agent.Executable);
+
+    private void AgentChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_loading || Agents.SelectedValue is not string id) return;
+        Agent=Choice(id);
+        ShowAgent();
+        ResetTest(sender,e);
+    }
+
+    private void RefreshAgent(object sender,RoutedEventArgs e)
+    {
+        ListAgents();
+        ShowAgent();
+        ResetTest(sender,e);
+    }
+
+    internal void SelectAgent(string id,string path)
+    {
+        Agent=id=="custom" ? new AgentCli(id,path) : new AgentCli(id,Agent.Executable){ OverridePath=path };
+        _choices[id]=Agent;
+        RefreshAgent(this,new RoutedEventArgs());
+    }
+
     private void BrowseAgent(object sender, RoutedEventArgs e)
     {
-        var picker = new Microsoft.Win32.OpenFileDialog { Title = "选择可信的 CLI 适配程序", Filter = "应用程序 (*.exe)|*.exe" };
-        if (picker.ShowDialog(this) == true) AgentExe.Text = picker.FileName;
+        var picker = new Microsoft.Win32.OpenFileDialog { Title = "选择可信的 CLI 或适配程序", Filter = "应用程序 (*.exe)|*.exe" };
+        if (picker.ShowDialog(this)==true) SelectAgent(AgentPreset.Match(picker.FileName).Id,picker.FileName);
+    }
+
+    private void JsonChanged(object sender,TextChangedEventArgs e)
+    {
+        if (_loading) return;
+        _editingJson=true;
+        ResetTest(sender,e);
+    }
+
+    private void ApplyJson(object sender,RoutedEventArgs e)
+    {
+        try
+        {
+            var cfg=System.Text.Json.JsonSerializer.Deserialize<AgentConfig>(AgentJson.Text);
+            if (cfg?.Path==null || !AgentPreset.All.Any(p=>p.Id==cfg.Id)) throw new System.Text.Json.JsonException();
+            SelectAgent(cfg.Id,cfg.Path);
+        }
+        catch (System.Text.Json.JsonException) { ShowError("请检查 JSON 中的 Id 和 Path。"); }
     }
 
     private void ShowAgent()
     {
-        bool custom = Agent.Id == "custom";
-        AgentPicker.Visibility = custom ? Visibility.Visible : Visibility.Collapsed;
-        DetectedAgent.Visibility = custom ? Visibility.Collapsed : Visibility.Visible;
-        AgentHint.Text = custom
-            ? "只选择可信的适配程序。程序将以当前用户权限运行，读取图片或讲解文本，须支持译读的 JSON 输入输出格式。"
-            : $"使用本机已登录的 {Agent.Label} 发送图片及讲解文本，消耗账户额度。";
-        if (custom) return;
-        CliLocation.Text = "";
-        CliPath.ToolTip = null;
+        AgentJson.Text=System.Text.Json.JsonSerializer.Serialize(new AgentConfig(Agent.Id,Agent.Manual),
+            new System.Text.Json.JsonSerializerOptions { WriteIndented=true });
+        _editingJson=false;
+        AgentHint.Text = Agent.Id switch
+        {
+            "custom" => "请浏览选择支持译读 JSON 协议的可信 .exe 适配程序。",
+            "kimi" => "此预设仅测试文本讲解，不能保存为截图引擎。测试会使用账户额度。",
+            _ when Agent.Experimental => "实验预设 · 测试会依次提交讲解和样图两项任务，消耗账户额度。CLI 可能访问本机文件，请先确认程序及权限。",
+            _ => $"使用本机已登录的 {Agent.Label} 发送图片及讲解文本，消耗账户额度。"
+        };
+        CliLocation.Text=Agent.Manual;
         try
         {
-            var path = Agent.Resolve();
-            CliPath.Text = $"已检测到 {Agent.Label}  {System.Diagnostics.FileVersionInfo.GetVersionInfo(path).ProductVersion}".TrimEnd();
-            CliPath.ToolTip = CliLocation.ToolTip = CliLocation.Text = path;
+            var path=Agent.Resolve();
+            CliLocation.Text=path;
+            var version=System.Diagnostics.FileVersionInfo.GetVersionInfo(path).ProductVersion;
+            var status=Agent.Experimental ? Agent.Verified==Agent.Stamp() ? "已验证" : "待测试" : "已找到";
+            CliPath.Text=$"{status}  ·  {Agent.Label}  {version}".TrimEnd();
         }
-        catch (Exception) { CliPath.Text = $"未检测到 {Agent.Label}，请检查安装路径。"; }
+        catch (Exception) { CliPath.Text=Agent.Id=="custom" ? "请选择适配程序" : $"未检测到 {Agent.Label}，可浏览选择程序"; }
+        CliLocation.ToolTip=CliPath.ToolTip=CliLocation.Text;
+        CliLocation.Visibility=string.IsNullOrEmpty(CliLocation.Text) ? Visibility.Collapsed : Visibility.Visible;
     }
 
     private void ServiceChanged(object sender, RoutedEventArgs e)
@@ -250,7 +316,8 @@ internal partial class SettingsWindow : Window
         {
             if (Provider == "cli")
             {
-                if (Agent.Id != "codex") Agent.Resolve();
+                if (_editingJson) return "请先应用修改后的预设 JSON。";
+                if (Agent.Id != "codex" || Agent.Manual.Length>0) Agent.Resolve();
                 return null;
             }
             var profile = Draft().Validate();
@@ -266,6 +333,12 @@ internal partial class SettingsWindow : Window
     private void SaveSettings(object sender, RoutedEventArgs e)
     {
         if (ApiProblem() is string problem) { ServiceTab.IsChecked = true; ShowError(problem); return; }
+        if (Provider=="cli" && Agent.Experimental && (Agent.Id=="kimi" || Agent.Verified!=Agent.Stamp()))
+        {
+            ServiceTab.IsChecked=true;
+            ShowError("请先通过文本讲解和截图测试，再保存此预设。");
+            return;
+        }
         if (!GlobalHotkeys.TryNormalize(SelectKey.Text, out var pick)
             || !GlobalHotkeys.TryNormalize(RunKey.Text, out var run) || (run != "" && pick == run))
         {
@@ -307,6 +380,30 @@ internal partial class SettingsWindow : Window
         try
         {
             var profile = Provider == "cli" ? null : Draft().Validate();
+            if (profile==null && Agent.Experimental)
+            {
+                var stamp=Agent.Stamp();
+                Agent=Agent with { Verified="" };
+                _choices[Agent.Id]=Agent;
+                ShowAgent();
+                var probe=new AgentProcess(Agent,"ja",true);
+                if (Agent.Id=="dsh" && !await probe.CheckHeadless(cancel.Token))
+                    throw new TranslationException("此 dsh 版本缺少 headless 或权限参数。");
+                TestMessage.Text="正在测试日文讲解…";
+                await probe.ExplainAsync(new Translation("今日は晴れです。","今天天气晴朗。","ja"),cancel.Token);
+                TestMessage.Text="文本通过，正在验证截图…";
+                if (Agent.Id=="kimi") { TestMessage.Text="仅文本 · 讲解通过，当前预设未接入图片。"; return; }
+                var code=Random.Shared.Next(1000,10000).ToString();
+                var sample=await probe.TranslateAsync(SampleImage("ja",code),cancel.Token);
+                if (!sample.Source.Normalize(System.Text.NormalizationForm.FormKC).Contains(code)
+                    || !sample.Source.Contains("晴") || !sample.Zh.Any(c=>c>='一' && c<='龥') || Agent.Stamp()!=stamp)
+                    throw new TranslationException("样图识别或中文译文未通过，请检查模型的图片能力。");
+                Agent=Agent with { Verified=stamp };
+                _choices[Agent.Id]=Agent;
+                ShowAgent();
+                TestMessage.Text="讲解和截图通过　"+sample.Zh;
+                return;
+            }
             ITranslationEngine engine = profile == null ? Agent.Create(SourceLanguage)
                 : new ApiEngine(profile, Secret.Password.Length == 0 ?
                     ApiCredential.Read(profile.CredentialTarget) ?? "" : Secret.Password.Trim(), _testClient, SourceLanguage);
@@ -314,7 +411,7 @@ internal partial class SettingsWindow : Window
             TestMessage.Text = "测试成功　" + result.Zh;
         }
         catch (OperationCanceledException) { TestMessage.Text = "已取消测试。"; }
-        catch (TranslationException ex) { TestMessage.Text = ex.Message; }
+        catch (TranslationException ex) { TestMessage.Text=(TestMessage.Text.StartsWith("文本通过") ? "仅文本通过 · " : "")+ex.Message; }
         catch (Exception) { TestMessage.Text = "测试失败，请检查服务设置。"; }
         finally
         {
@@ -324,11 +421,11 @@ internal partial class SettingsWindow : Window
         }
     }
 
-    internal static byte[] SampleImage(string language)
+    internal static byte[] SampleImage(string language,string code="")
     {
         var text = new TextBlock
         {
-            Text = language == "en" ? "The sky is blue." : "今日は晴れです。",
+            Text = language == "en" ? "The sky is blue." : code=="" ? "今日は晴れです。" : $"晴れの日は{code}円。",
             FontSize = 30, Foreground = Brushes.Black, Background = Brushes.White,
             Padding = new Thickness(16), FontFamily = new FontFamily("Yu Gothic UI, Microsoft YaHei")
         };

@@ -11,36 +11,36 @@ namespace ScreenLingo.Engine;
 
 internal sealed record AgentCli(string Id = "codex", string Executable = "")
 {
-    public string Label => Id switch { "codex" => "Codex CLI", "claude" => "Claude Code", _ => "自定义 CLI" };
+    public string OverridePath { get; init; } = "";
+    public string Verified { get; init; } = "";
+    internal string Stamp()
+    {
+        var file = new FileInfo(Resolve());
+        return $"{Id}|{file.FullName}|{file.LastWriteTimeUtc.Ticks}|{file.Length}";
+    }
+    internal AgentPreset Preset => Array.Find(AgentPreset.All,p=>p.Id==Id) ?? throw new TranslationException("未知的 CLI 预设。");
+    public string Label => Preset.Label;
+    internal bool Experimental => Id is not ("codex" or "claude" or "custom");
+    internal string Manual => Id=="custom" ? Executable : OverridePath;
 
     public string Resolve()
     {
-        if (Id == "codex") return CodexEngine.FindExecutable();
-        if (Id == "claude")
-        {
-            var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-            var roaming = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
-            string[] paths = [Path.Combine(home, ".local", "bin", "claude.exe"),
-                Path.Combine(roaming, "npm", "node_modules", "@anthropic-ai", "claude-code", "bin", "claude.exe")];
-            foreach (var path in paths) if (File.Exists(path)) return path;
-            foreach (var dir in (Environment.GetEnvironmentVariable("PATH") ?? "").Split(';'))
-                if (Path.IsPathFullyQualified(dir) && File.Exists(Path.Combine(dir, "claude.exe")))
-                    return Path.Combine(dir, "claude.exe");
-            throw new TranslationException("未检测到 Claude Code，请先安装并登录。");
-        }
-        if (Id != "custom" || string.IsNullOrWhiteSpace(Executable) || !Path.IsPathFullyQualified(Executable)
-            || !Executable.EndsWith(".exe",StringComparison.OrdinalIgnoreCase)
-            || !File.Exists(Executable))
-            throw new TranslationException("请选择可信的 CLI 适配程序（.exe）。");
-        return Executable;
+        if (Id!="custom" && string.IsNullOrEmpty(Manual))
+            return Preset.Discover() ?? throw new TranslationException($"未检测到 {Label}，请安装或浏览选择程序。");
+        if (string.IsNullOrWhiteSpace(Manual) || !Path.IsPathFullyQualified(Manual)
+            || !Manual.EndsWith(".exe",StringComparison.OrdinalIgnoreCase) || !File.Exists(Manual))
+            throw new TranslationException("请选择可信的 CLI 或适配程序（.exe）。");
+        return Manual;
     }
 
     public ITranslationEngine Create(string language) => Id == "codex"
-        ? new CodexEngine(language) : new AgentProcess(this,language);
+        ? new CodexEngine(language,OverridePath.Length>0 ? OverridePath : null) : new AgentProcess(this,language);
 }
 
-internal sealed class AgentProcess(AgentCli agent, string language) : ITranslationEngine
+internal sealed class AgentProcess(AgentCli agent, string language, bool testing=false) : ITranslationEngine
 {
+    internal Task<bool> CheckHeadless(CancellationToken token) =>
+        Run("","",null,s => s.Contains("--json") && s.Contains("--approval-policy"),token,true);
     public Task<Translation> TranslateAsync(byte[] png, CancellationToken token) =>
         Run(ModelOutput.PromptFor(language),ModelOutput.TranslationSchema,png,ModelOutput.ParseTranslation,token);
 
@@ -60,7 +60,7 @@ internal sealed class AgentProcess(AgentCli agent, string language) : ITranslati
         return JsonSerializer.Serialize(new { type="user", message=new { role="user", content } });
     }
 
-    internal static string ClaudeResult(string events)
+    internal static string ClaudeResult(string events,string id="claude")
     {
         using var reader = new StringReader(events);
         while (reader.ReadLine() is { } line)
@@ -71,14 +71,14 @@ internal sealed class AgentProcess(AgentCli agent, string language) : ITranslati
             if (root.TryGetProperty("type",out var type) && type.GetString()=="result")
             {
                 if (root.TryGetProperty("is_error",out var error) && error.ValueKind == JsonValueKind.True)
-                    throw new TranslationException("Claude Code 请求失败，请检查登录状态和账户额度。");
+                    throw new TranslationException($"{id} 请求失败，请检查登录状态和账户额度。");
                 return root.GetProperty("result").GetString() ?? throw new JsonException();
             }
         }
         throw new JsonException();
     }
 
-    private Task<T> Run<T>(string prompt, string schema, byte[]? png, Func<string,T> parse, CancellationToken token)
+    private Task<T> Run<T>(string prompt, string schema, byte[]? png, Func<string,T> parse, CancellationToken token, bool help=false)
         => Task.Run(async () =>
     {
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
@@ -87,6 +87,8 @@ internal sealed class AgentProcess(AgentCli agent, string language) : ITranslati
         try
         {
             using var work = new CodexWorkspace();
+            if (agent.Experimental && !testing && agent.Verified!=agent.Stamp())
+                throw new TranslationException("CLI 尚未验证或已更新，请在设置中重新测试连接。");
             var utf8 = new UTF8Encoding(false);
             var start = new ProcessStartInfo(agent.Resolve())
             {
@@ -94,14 +96,7 @@ internal sealed class AgentProcess(AgentCli agent, string language) : ITranslati
                 RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true,
                 StandardInputEncoding = utf8, StandardOutputEncoding = utf8
             };
-            bool claude = agent.Id == "claude";
-            if (claude)
-                foreach (var arg in new[] { "-p","--input-format","stream-json","--output-format","stream-json",
-                    "--verbose","--tools","","--strict-mcp-config","--disable-slash-commands",
-                    "--setting-sources","","--no-session-persistence" })
-                    start.ArgumentList.Add(arg);
-            else start.Environment["YIDU_CLI_PROTOCOL"] = "1";
-            var input = Input(claude,prompt,schema,png);
+            var input = AgentPreset.Configure(start,agent.Id,prompt,schema,png,help);
             ct.ThrowIfCancellationRequested();
             using var process = Process.Start(start) ?? throw new TranslationException("无法启动 CLI。");
             using var registration = ct.Register(() => Stop(process));
@@ -120,7 +115,7 @@ internal sealed class AgentProcess(AgentCli agent, string language) : ITranslati
                 await Task.WhenAll(write,stderr,process.WaitForExitAsync(ct));
                 ct.ThrowIfCancellationRequested();
                 if (process.ExitCode != 0) throw new TranslationException($"{agent.Label} 执行失败，请检查登录状态、版本和图片支持。");
-                return parse(claude ? ClaudeResult(output.ToString()) : output.ToString());
+                return parse(help ? output.ToString() : AgentPreset.Result(agent.Id,output.ToString()));
             }
             finally
             {
@@ -146,9 +141,9 @@ internal sealed class AgentProcess(AgentCli agent, string language) : ITranslati
         catch (Exception e) when (e is InvalidOperationException or Win32Exception) { }
     }
 
-    private static async Task SendInput(Process process, string input, CancellationToken ct)
+    private static async Task SendInput(Process process, string? input, CancellationToken ct)
     {
-        await process.StandardInput.WriteLineAsync(input.AsMemory(),ct);
+        if (input!=null) await process.StandardInput.WriteLineAsync(input.AsMemory(),ct);
         process.StandardInput.Close();
     }
 }

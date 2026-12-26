@@ -63,7 +63,8 @@ internal sealed record Preferences
     {
         if (!GlobalHotkeys.TryNormalize(SelectShortcut ?? "", out var pick)) pick = "";
         if (!GlobalHotkeys.TryNormalize(TranslateShortcut ?? "", out var run) || pick == run) run = "";
-        if (Agent?.Id is not ("codex" or "claude" or "custom") ||
+        if (Agent == null || Agent.OverridePath == null || Agent.Executable == null ||
+            !System.Array.Exists(AgentPreset.All,p=>p.Id==Agent.Id) ||
             OpenAI?.Provider != "openai" || DeepSeek?.Provider != "deepseek"
             || (Custom != null && Custom.Provider != "custom")
             || Provider is not ("cli" or "openai" or "deepseek" or "custom")
