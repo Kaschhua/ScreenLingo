@@ -265,7 +265,7 @@ public partial class MainWindow : Window
             return;
         }
         if (e.Key == Key.Escape && _session.Stage != Work.Idle) _session.Cancel();
-        else if (e.Key == Key.Escape && FoldResult.IsVisible) FoldTranslation(sender,e);
+        else if (e.Key == Key.Escape && ToggleResult.IsVisible && !_foldedVersion.HasValue) ToggleTranslation(sender,e);
         else if (Keyboard.Modifiers == ModifierKeys.Control && e.Key == Key.R) Pick(sender, e);
         else if (Keyboard.Modifiers == ModifierKeys.Control && e.Key == Key.Enter) Run(sender, e);
         else return;

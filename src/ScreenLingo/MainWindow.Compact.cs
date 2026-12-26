@@ -19,21 +19,14 @@ public partial class MainWindow
     private double _resizeDuration;
     private long? _foldedVersion;
 
-    private void FoldTranslation(object sender, RoutedEventArgs e)
+    private void ToggleTranslation(object sender, RoutedEventArgs e)
     {
         if (!IsCompact || _session.Result == null) return;
-        _foldedVersion = _session.ResultVersion;
+        bool expanding = _foldedVersion.HasValue;
+        _foldedVersion = expanding ? null : _session.ResultVersion;
         ApplyResultVisibility();
-        ExpandResult.Focus();
-    }
-
-    private void ExpandTranslation(object sender, RoutedEventArgs e)
-    {
-        if (_foldedVersion == null) return;
-        _foldedVersion = null;
-        ApplyResultVisibility();
-        Motion.Reveal(ResultPanel, 0, 5);
-        FoldResult.Focus();
+        if (expanding) Motion.Reveal(ResultPanel, 0, 5);
+        ToggleResult.Focus();
     }
 
     private void ApplyResultVisibility()
@@ -43,8 +36,9 @@ public partial class MainWindow
         if (!IsCompact || !hasResult || _foldedVersion != _session.ResultVersion)
             _foldedVersion = null;
         bool folded = _foldedVersion.HasValue;
-        ExpandResult.Visibility = VisibleIf(folded);
-        FoldResult.Visibility = VisibleIf(IsCompact && hasResult && !folded);
+        ToggleResult.Visibility = VisibleIf(IsCompact && hasResult);
+        ToggleResult.ToolTip = folded ? "展开上次译文" : "收起译文，保留讲解";
+        ResultArrow.Angle = folded ? 0 : 180;
         Scroll.Visibility = VisibleIf(!IsCompact || (hasResult && !folded));
         ResultPanel.Visibility = VisibleIf(hasResult && !folded);
         UpdateCompactHeight();
