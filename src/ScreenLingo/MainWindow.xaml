@@ -64,6 +64,9 @@
                           AutomationProperties.Name="精简模式">
                 <ToggleButton.LayoutTransform><ScaleTransform ScaleX="0.85" ScaleY="0.85"/></ToggleButton.LayoutTransform>
             </ToggleButton>
+            <Button x:Name="ToggleGlass" DockPanel.Dock="Right" Style="{StaticResource CaptionAction}" Click="SwitchGlass"
+                    Width="30" FontSize="15" Foreground="{DynamicResource Accent}" Visibility="Collapsed"
+                    AutomationProperties.Name="{Binding ToolTip, RelativeSource={RelativeSource Self}}"/>
             <TextBlock x:Name="WindowLabel" FontSize="12"
                        VerticalAlignment="Center" Foreground="{DynamicResource Muted}" TextTrimming="CharacterEllipsis"/>
         </DockPanel>

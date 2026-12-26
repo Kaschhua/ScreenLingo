@@ -36,7 +36,7 @@ public partial class MainWindow
         {
             var handle = new WindowInteropHelper(this).Handle;
             HwndSource.FromHwnd(handle)?.AddHook(OnMessage);
-            Palette.Apply(this, ActiveTheme);
+            Palette.Apply(this, ActiveTheme, _prefs.DarkGlass);
             ApplyReadingWindow();
             if (_store == null) return;
             _keys = new GlobalHotkeys(handle, PickFromKeyboard, TranslateFromKeyboard);
@@ -80,7 +80,7 @@ public partial class MainWindow
 
     private void RefreshStyle()
     {
-        Palette.Apply(this, ActiveTheme);
+        Palette.Apply(this, ActiveTheme, _prefs.DarkGlass);
         ApplyReadingWindow();
         _frame?.Restyle(_prefs.FrameStyle, (bool)Resources["FrameNight"]);
         Chinese.FontSize = _prefs.TextSize;

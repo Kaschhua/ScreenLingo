@@ -319,6 +319,16 @@ internal static partial class Program
                 Click(w.FoldResult);
                 w.Compact.IsChecked=false;
                 Assert(w.Scroll.IsVisible && !w.ExpandResult.IsVisible && !w.FoldResult.IsVisible,"full layout");
+                Assert(w.Commit(new Preferences {Theme="glass",DarkSoftness=0,DarkTransparency=56},null,false)==null,"enable glass");
+                Click(w.ToggleGlass);
+                await Task.Delay(200);
+                Assert(w.ToggleGlass.IsVisible && w.Resources["FrameNight"] is true && w.Scroll.IsVisible,"live night full");
+                w.Compact.IsChecked=true;
+                Click(w.FoldResult);
+                Click(w.ToggleGlass);
+                await Task.Delay(350);
+                Assert(w.Resources["FrameNight"] is false && w.ExpandResult.IsVisible && !w.Scroll.IsVisible &&
+                    w.ToggleGlass.IsVisible && engine.Requests==3,"live light with folded result");
                 Console.WriteLine("PASS compact height, top edge, pending lesson, reuse, auto-expand and Esc");
             }
             catch (Exception ex) { error=ex; }
@@ -391,6 +401,11 @@ internal static partial class Program
         var floating = new Preferences { Theme="glass", Study=true, FixedSelection=true };
         Assert(w.Commit(floating, null, false) == null, "switch to glass");
         Save("floating-reading",410,793);
+        w.ToggleGlass.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Save("night-glass-full",410,793);
+        Assert(w.Resources["FrameNight"] is true && w.ToggleGlass.Visibility==Visibility.Visible &&
+            Row(0).Details.Visibility==Visibility.Visible, "switch to night glass on active lesson");
+        w.ToggleGlass.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         Assert(w.Shell.Background is DrawingBrush && w.ResultTools.Child == w.ReadingActions &&
             w.TitleBar.Background == null && w.ToolCard.Background == null && w.WelcomeCard.Background == null &&
             w.FooterCard.Background == null && w.FooterCard.Visibility == Visibility.Visible, "one continuous glass surface");
@@ -400,6 +415,11 @@ internal static partial class Program
         var originalRow = Row(0);
         double height = w.Scroll.ActualHeight;
         w.Compact.IsChecked = true;
+        w.ToggleGlass.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Save("night-glass-compact",374,793);
+        Assert(w.Resources["FrameNight"] is true && Row(0)==originalRow && engine.Requests==1 && engine.Explanations==1,
+            "compact night glass retains cached lesson");
+        w.ToggleGlass.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         Save("compact-glass",410,793);
         Assert(w.Shell.Background is SolidColorBrush { Color.A: 0 } && w.FloatingStatus.Child == w.ReadingActions &&
             w.SingleCard.Background is DrawingBrush, "compact glass keeps individual reading cards");
@@ -408,6 +428,7 @@ internal static partial class Program
             Row(0) == originalRow && Row(0).Details.Visibility == Visibility.Visible, "compact gains space without replacing sentence");
         Assert(w.Commit(floating with { Theme="light" },null,false)==null, "light compact");
         Save("compact-reading",446,770);
+        Assert(w.ToggleGlass.Visibility==Visibility.Collapsed,"hide glass switch in opaque themes");
         Assert(w.Compact.IsChecked == true && w.Landscape.Visibility == Visibility.Collapsed &&
             w.FloatingStatus.Child == w.ReadingActions, "compact independent of glass");
         w.FoldResult.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));

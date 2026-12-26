@@ -263,7 +263,7 @@ public partial class LessonView : UserControl
     private TextBlock Heading(string text)
     {
         var heading = new TextBlock { TextWrapping = TextWrapping.Wrap };
-        heading.Inlines.Add(new Run(text) { Foreground = Accent, FontWeight = FontWeights.SemiBold });
+        heading.Inlines.Add(new Run(text) { Foreground = (Brush)FindResource("LessonAccent"), FontWeight = FontWeights.SemiBold });
         return heading;
     }
 

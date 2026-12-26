@@ -281,6 +281,30 @@
                         </UniformGrid>
                     </Border>
                     <StackPanel x:Name="GlassOptions" Margin="0,10,0,0" Visibility="Collapsed">
+                        <Border Style="{StaticResource Segmented}" Margin="0,0,0,12">
+                            <UniformGrid Columns="2">
+                                <RadioButton x:Name="DayMist" GroupName="glassTone" Style="{StaticResource Tab}"
+                                             AutomationProperties.Name="浅色玻璃，适合浅色背景" Checked="ChangeMist">
+                                    <StackPanel>
+                                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                                            <TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE706;" VerticalAlignment="Center" Margin="0,0,7,0"/>
+                                            <TextBlock Text="浅色玻璃"/>
+                                        </StackPanel>
+                                        <TextBlock Text="适合浅色背景" FontSize="12" FontWeight="Normal" Margin="0,3,0,0" TextAlignment="Center" Foreground="{DynamicResource Muted}"/>
+                                    </StackPanel>
+                                </RadioButton>
+                                <RadioButton x:Name="NightMist" GroupName="glassTone" Style="{StaticResource Tab}"
+                                             AutomationProperties.Name="深色玻璃，适合深色背景" Checked="ChangeMist">
+                                    <StackPanel>
+                                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                                            <TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE708;" VerticalAlignment="Center" Margin="0,0,7,0"/>
+                                            <TextBlock Text="深色玻璃"/>
+                                        </StackPanel>
+                                        <TextBlock Text="适合深色背景" FontSize="12" FontWeight="Normal" Margin="0,3,0,0" TextAlignment="Center" Foreground="{DynamicResource Muted}"/>
+                                    </StackPanel>
+                                </RadioButton>
+                            </UniformGrid>
+                        </Border>
                         <DockPanel>
                             <TextBlock DockPanel.Dock="Right" x:Name="SoftnessValue" FontWeight="SemiBold" Foreground="{DynamicResource Accent}"/>
                             <TextBlock Text="背景柔化"/>
@@ -298,13 +322,7 @@
                             <CheckBox x:Name="ProtectText" Content="增强文字底色" Foreground="{DynamicResource Ink}" VerticalAlignment="Center" VerticalContentAlignment="Center"/>
                         </DockPanel>
                         <TextBlock Style="{StaticResource Note}" Margin="0,3,0,0" Text="柔化调至 0% 可关闭模糊。背景影响阅读时，可增强文字底色。"/>
-                        <Border CornerRadius="11" Margin="0,10,0,0" Padding="16,12">
-                            <Border.Background>
-                                <LinearGradientBrush StartPoint="0,0" EndPoint="1,0.35">
-                                    <GradientStop Color="#495899" Offset="0"/><GradientStop Color="#AB92CA" Offset="0.4"/>
-                                    <GradientStop Color="#F6A995" Offset="0.76"/><GradientStop Color="#FFDA99" Offset="1"/>
-                                </LinearGradientBrush>
-                            </Border.Background>
+                        <Border x:Name="MistScene" CornerRadius="11" Margin="0,10,0,0" Padding="16,12">
                             <Grid>
                                 <Viewbox Stretch="Fill" IsHitTestVisible="False">
                                     <Viewbox.Effect><BlurEffect x:Name="PreviewBlur" Radius="0"/></Viewbox.Effect>
@@ -314,6 +332,7 @@
                                         <Path Data="M0 46L46 56 117 44 175 65 239 56 302 62 360 38V76H0Z" Fill="#434971"/>
                                     </Canvas>
                                 </Viewbox>
+                                <Border x:Name="SceneTint" Margin="-16,-12" CornerRadius="11" IsHitTestVisible="False"/>
                                 <Border x:Name="CardPreview" Margin="8,4" Padding="14,8" CornerRadius="12" BorderBrush="{DynamicResource Line}" BorderThickness="1">
                                     <StackPanel>
                                         <TextBlock Text="你看，已经能看到海了。" FontWeight="SemiBold" FontSize="17"/>

@@ -39,9 +39,10 @@ internal static class Palette
         catch (Exception) { return "light"; }
     }
 
-    public static void Apply(Window window, string mode)
+    public static void Apply(Window window, string mode, bool darkGlass = false)
     {
-        bool dark = mode == "dark";
+        bool nightGlass = mode == "glass" && darkGlass;
+        bool dark = mode == "dark" || nightGlass;
         window.Resources["FrameNight"] = dark;
         void Set(string key, string day, string night)
         {
@@ -51,11 +52,12 @@ internal static class Palette
         }
         Set("Canvas", "#F4F5F8", "#101114");
         Set("Surface", "#FFFFFF", "#1D1F24");
-        Set("Ink", "#16191F", "#F6F7FB");
-        Set("Muted", "#586170", "#B8BFCC");
+        Set("Ink", "#16191F", nightGlass ? "#F5F7FF" : "#F6F7FB");
+        Set("Muted", "#586170", nightGlass ? "#D8E4FF" : "#B8BFCC");
         Set("MistMuted", "#34405B", "#D8E4FF");
         Set("MistEdge", "#A4FFFFFF", "#61CFDFFF");
-        Set("Accent", "#0062CC", "#72B6FF");
+        Set("Accent", "#0062CC", nightGlass ? "#79C8FF" : "#72B6FF");
+        Set("LessonAccent", "#0062CC", nightGlass ? "#65E0D0" : "#72B6FF");
         Set("Primary", "#0867DA", "#86C0FF");
         Set("OnPrimary", "#FFFFFF", "#061B33");
         Set("Soft", "#F1F6FC", "#242F3D");

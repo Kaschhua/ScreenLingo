@@ -72,6 +72,13 @@ internal sealed record Preferences
     public int MistTransparency { get; init; } = DefaultTransparency;
     public int MistSoftness { get; init; } = DefaultSoftness;
     public bool MistContrast { get; init; }
+    public bool DarkGlass { get; init; }
+    public int DarkTransparency { get; init; } = DefaultTransparency;
+    public int DarkSoftness { get; init; } = DefaultSoftness;
+    public bool DarkContrast { get; init; }
+    internal int GlassTransparency => DarkGlass ? DarkTransparency : MistTransparency;
+    internal int GlassSoftness => DarkGlass ? DarkSoftness : MistSoftness;
+    internal bool GlassContrast => DarkGlass ? DarkContrast : MistContrast;
     public string FrameStyle { get; init; } = "star";
     public int TextSize { get; init; } = 19;
     public bool Topmost { get; init; } = true;
@@ -109,6 +116,8 @@ internal sealed record Preferences
             Theme = Theme is "dark" or "glass" ? Theme : "light",
             MistTransparency = Math.Clamp(MistTransparency, 0, 100),
             MistSoftness = Math.Clamp(MistSoftness, 0, 100),
+            DarkTransparency = Math.Clamp(DarkTransparency, 0, 100),
+            DarkSoftness = Math.Clamp(DarkSoftness, 0, 100),
             FrameStyle = FrameStyle is "focus" or "bookmark" or "badge" ? FrameStyle : "star",
             TextSize = Math.Clamp(TextSize, 15, 28),
             SelectShortcut = pick, TranslateShortcut = run

@@ -164,7 +164,7 @@ internal static partial class Program
         Assert(store.Load(out warning).Theme is "light" or "dark" && warning == null, "resolve old system theme");
         File.WriteAllText(path, """{"Theme":"dark","FloatingCards":true,"MistTransparency":83,"MistSoftness":42}""");
         var glass = store.Load(out warning);
-        Assert(glass is { Theme:"glass", MistTransparency:83, MistSoftness:42, CompactMode:false } && warning == null,
+        Assert(glass is { Theme:"glass", DarkGlass:false, MistTransparency:83, MistSoftness:42, CompactMode:false } && warning == null,
             "legacy glass takes priority");
         store.Save(glass with { Theme="light" });
         Assert(!File.ReadAllText(path).Contains("FloatingCards") && store.Load(out _) == (glass with { Theme="light" }),
@@ -527,11 +527,27 @@ internal static partial class Program
         dialog.RestoreMist.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         Assert(dialog.PreviewBlur.Radius > 0 && PreviewAlpha() == 71,"reset both sliders and contrast");
         Page("glass-settings");
+        dialog.NightMist.IsChecked=true;
+        dialog.Transparency.Value=66;
+        dialog.Softness.Value=58;
+        dialog.ProtectText.IsChecked=true;
+        Page("glass-night-settings");
+        dialog.DayMist.IsChecked=true;
+        Assert(dialog.Transparency.Value==72 && dialog.Softness.Value==80 && dialog.ProtectText.IsChecked==false,"day settings independent");
+        dialog.NightMist.IsChecked=true;
+        Assert(dialog.Transparency.Value==66 && dialog.Softness.Value==58 && dialog.ProtectText.IsChecked==true && dialog.Resources["FrameNight"] is true,"night settings independent");
+        dialog.Save.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Assert(saved is { DarkGlass:true, DarkTransparency:66, DarkSoftness:58, DarkContrast:true },"night saved");
+        var nightPrefs=saved!;
+        dialog.DayMist.IsChecked=true;
         dialog.Save.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         Assert(saved is { Theme:"glass", MistTransparency: 72, MistSoftness:80, MistContrast:false }, "save glass preferences");
         File.WriteAllBytes(Path.Combine(dir, "frame-small.png"), Render((FrameworkElement)dialog.Content,402,570));
         Assert(SettingsWindow.SampleImage("ja").Length > 300, "sample");
         dialog.Close();
+        var nightDialog=new SettingsWindow(nightPrefs,(_,_,_)=>null,_=>false);
+        Assert(nightDialog.NightMist.IsChecked==true && nightDialog.Transparency.Value==66 && nightDialog.Softness.Value==58,"reopen night");
+        nightDialog.Close();
         var restored = new SettingsWindow(new Preferences { HasBasics = true, Theme = "light", FrameStyle = "bookmark" }, (_,_,_) => null, _ => false);
         Assert(restored.FrameChoices.Children.OfType<RadioButton>().Single(b=>b.IsChecked == true).Tag.Equals("bookmark"), "load style");
         restored.LearningTab.IsChecked = true;

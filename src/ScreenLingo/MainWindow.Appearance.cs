@@ -25,7 +25,7 @@ public partial class MainWindow
         var shine = new RadialGradientBrush
         {
             RadiusX=.58, RadiusY=.75,
-            Opacity=Math.Min(1,(100-_prefs.MistTransparency)/50.0) * (Resources["FrameNight"] is true ? .37 : .72),
+            Opacity=Math.Min(1,(100-_prefs.GlassTransparency)/50.0) * (Resources["FrameNight"] is true ? .37 : .72),
             GradientStops={new GradientStop(Color.FromArgb(77,255,255,255),0),new GradientStop(Colors.Transparent,1)}
         };
         // Style resources can be frozen by WPF. Bind the moving light to the window.
@@ -62,7 +62,7 @@ public partial class MainWindow
 
     private bool PrepareGlass(bool glass)
     {
-        bool requested = glass && _prefs.MistSoftness > 0 && !SystemParameters.HighContrast;
+        bool requested = glass && _prefs.GlassSoftness > 0 && !SystemParameters.HighContrast;
         if (requested && _glass == null && new WindowInteropHelper(this).Handle != 0)
         {
             _glass = new GlassLayer(this,ArrangeGlass);
@@ -71,11 +71,18 @@ public partial class MainWindow
         if (_glass == null) return false;
         _glass.Enabled = requested && _glass.Error == null;
         _glass.Saturation = 1.18f;
-        _glass.Blur = MathF.Round(_prefs.MistSoftness * _prefs.MistSoftness * .0025f);
+        _glass.Blur = MathF.Round(_prefs.GlassSoftness * _prefs.GlassSoftness * .0025f);
         _glass.Update();
         if (_glass.Error == null) return false;
         _glass.Enabled = false;
         return requested;
+    }
+
+    private void SwitchGlass(object sender, RoutedEventArgs e)
+    {
+        if (!MistSelected || _capturing) return;
+        _prefs = _prefs with { DarkGlass = !_prefs.DarkGlass };
+        RefreshStyle();
     }
 
     private void CompactChanged(object sender, RoutedEventArgs e)
@@ -114,12 +121,15 @@ public partial class MainWindow
     private void ApplyReadingWindow()
     {
         bool glass = MistSelected && ReaderPage.Visibility == Visibility.Visible;
+        ToggleGlass.Visibility = VisibleIf(glass);
+        ToggleGlass.Content = _prefs.DarkGlass ? "\uE706" : "\uE708";
+        ToggleGlass.ToolTip = _prefs.DarkGlass ? "切换到浅色玻璃" : "切换到深色玻璃";
         bool floating = glass && IsCompact;
         bool fallback = PrepareGlass(glass);
-        bool contrast = _prefs.MistContrast || fallback || SystemParameters.HighContrast;
-        var controls = Palette.MistBrush(this,_prefs.MistTransparency,contrast,toolbar:true);
+        bool contrast = _prefs.GlassContrast || fallback || SystemParameters.HighContrast;
+        var controls = Palette.MistBrush(this,_prefs.GlassTransparency,contrast,toolbar:true);
         bool dark = Resources["FrameNight"] is true;
-        var card = Palette.MistBrush(this,_prefs.MistTransparency,contrast);
+        var card = Palette.MistBrush(this,_prefs.GlassTransparency,contrast);
         if (glass && !floating)
         {
             // The single glass sheet already supplies the base tint and highlight.
@@ -129,7 +139,7 @@ public partial class MainWindow
         Resources["ReadingSurface"] = floating ? WithHighlight(card) : glass ? card : Resources["Surface"];
         var inset = ((SolidColorBrush)Resources["Soft"]).Clone();
         if (glass && !contrast)
-            inset.Opacity = Math.Max(.04,(100-_prefs.MistTransparency)/100.0 * (dark ? .5 : .6));
+            inset.Opacity = Math.Max(.04,(100-_prefs.GlassTransparency)/100.0 * (dark ? .5 : .6));
         inset.Freeze();
         Resources["ReadingInset"] = inset;
         ReaderPage.Resources["Line"] = glass ? Resources["MistEdge"] : Resources["Line"];

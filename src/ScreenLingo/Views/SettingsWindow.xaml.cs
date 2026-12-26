@@ -16,6 +16,7 @@ namespace ScreenLingo.Views;
 internal partial class SettingsWindow : Window
 {
     private readonly Preferences _current;
+    private Preferences _mist;
     private readonly HttpClient? _testClient;
     private readonly Func<Preferences, string?, bool, string?> _commit;
     private CancellationTokenSource? _testing;
@@ -48,6 +49,7 @@ internal partial class SettingsWindow : Window
     {
         _commit = commit;
         _current = current;
+        _mist = current;
         _testClient = testClient;
         _hasCredential = hasCredential ?? ApiCredential.Exists;
         InitializeComponent();
@@ -70,9 +72,7 @@ internal partial class SettingsWindow : Window
         SelectKey.Text = current.SelectShortcut;
         RunKey.Text = current.TranslateShortcut;
         SizeSlider.Value = current.TextSize;
-        Transparency.Value = current.MistTransparency;
-        Softness.Value = current.MistSoftness;
-        ProtectText.IsChecked = current.MistContrast;
+        (current.DarkGlass ? NightMist : DayMist).IsChecked = true;
         ProtectText.Checked += (_, _) => PreviewCards();
         ProtectText.Unchecked += (_, _) => PreviewCards();
         Transparency.ValueChanged += (_, _) => PreviewCards();
@@ -80,7 +80,7 @@ internal partial class SettingsWindow : Window
         var frames = FrameChoices.Children.OfType<RadioButton>();
         (frames.FirstOrDefault(b => Equals(b.Tag, current.FrameStyle)) ?? frames.First()).IsChecked = true;
         (current.Theme switch { "glass" => GlassStyle, "dark" => DarkStyle, _ => LightStyle }).IsChecked = true;
-        SourceInitialized += (_, _) => Palette.Apply(this, Theme);
+        SourceInitialized += (_, _) => Palette.Apply(this, Theme, _mist.DarkGlass);
         Loaded += (_, _) => WindowPlacement.EnsureVisible(this);
         Closed += (_, _) => { _testing?.Cancel(); Secret.Clear(); };
         Deactivated += HideKey;
@@ -98,9 +98,31 @@ internal partial class SettingsWindow : Window
         Status.Visibility = Visibility.Collapsed;
     }
 
+    private void RememberMist()
+    {
+        _mist = _mist.DarkGlass
+            ? _mist with { DarkTransparency=(int)Transparency.Value, DarkSoftness=(int)Softness.Value, DarkContrast=ProtectText.IsChecked==true }
+            : _mist with { MistTransparency=(int)Transparency.Value, MistSoftness=(int)Softness.Value, MistContrast=ProtectText.IsChecked==true };
+    }
+
+    private void ChangeMist(object sender, RoutedEventArgs e)
+    {
+        bool night = sender == NightMist;
+        if (night != _mist.DarkGlass) RememberMist();
+        _mist = _mist with { DarkGlass=night };
+        Transparency.Value = _mist.GlassTransparency;
+        Softness.Value = _mist.GlassSoftness;
+        ProtectText.IsChecked = _mist.GlassContrast;
+        MistScene.Background = night
+            ? new LinearGradientBrush(Color.FromRgb(16,29,62), Color.FromRgb(90,73,124), 25)
+            : new LinearGradientBrush(Color.FromRgb(158,191,239), Color.FromRgb(255,220,164), 25);
+        SceneTint.Background = new SolidColorBrush(night ? Color.FromArgb(100,10,18,44) : Color.FromArgb(145,255,248,245));
+        PreviewTheme(sender,e);
+    }
+
     private void PreviewTheme(object sender, RoutedEventArgs e)
     {
-        Palette.Apply(this, Theme);
+        Palette.Apply(this, Theme, _mist.DarkGlass);
         PreviewCards();
     }
 
@@ -441,14 +463,16 @@ internal partial class SettingsWindow : Window
             return;
         }
         bool api = Provider != "cli";
+        RememberMist();
         var selected = api ? _current.SaveProfile(Forget.IsChecked==true ? Editing : Draft(),_catalog) : _current with { Provider = "cli" };
         var updated = selected with
         {
             Agent = api ? _current.Agent : Agent,
             LastApi = api ? selected.Provider : (Profiles.SelectedValue as string is {Length:>0} id ? id : _current.LastApi),
             Language = SourceLanguage, Theme = Theme, FrameStyle = FrameStyle,
-            MistTransparency = (int)Transparency.Value,
-            MistSoftness = (int)Softness.Value, MistContrast = ProtectText.IsChecked == true,
+            MistTransparency = _mist.MistTransparency, MistSoftness = _mist.MistSoftness, MistContrast = _mist.MistContrast,
+            DarkGlass = _mist.DarkGlass, DarkTransparency = _mist.DarkTransparency,
+            DarkSoftness = _mist.DarkSoftness, DarkContrast = _mist.DarkContrast,
             HasBasics = HasBasics.IsChecked == true,
             FoldMasteredWords = FoldMasteredWords.IsChecked == true,
             FoldMasteredGrammar = FoldMasteredGrammar.IsChecked == true,
