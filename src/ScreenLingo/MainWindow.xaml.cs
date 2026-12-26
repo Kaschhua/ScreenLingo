@@ -265,6 +265,7 @@ public partial class MainWindow : Window
             return;
         }
         if (e.Key == Key.Escape && _session.Stage != Work.Idle) _session.Cancel();
+        else if (e.Key == Key.Escape && FoldResult.IsVisible) FoldTranslation(sender,e);
         else if (Keyboard.Modifiers == ModifierKeys.Control && e.Key == Key.R) Pick(sender, e);
         else if (Keyboard.Modifiers == ModifierKeys.Control && e.Key == Key.Enter) Run(sender, e);
         else return;
@@ -330,9 +331,7 @@ public partial class MainWindow : Window
         Retry.Content = _session.CanRetryImage ? (IsFixed ? "重试这张图" : "重新框选") :
             _session.Notes?.BySentence != null ? "重试缺失句" : "重试讲解";
         Empty.Visibility = VisibleIf(!IsCompact && result == null);
-        Scroll.Visibility = VisibleIf(!IsCompact || result != null);
-        ResultPanel.Visibility = VisibleIf(result != null);
-        UpdateCompactHeight();
+        ApplyResultVisibility();
         if (result == null)
         {
             Prompt.Text = busy ? "正在翻译选区" : fixedArea.HasValue ? "选区已就绪" : "框选想读的文字";

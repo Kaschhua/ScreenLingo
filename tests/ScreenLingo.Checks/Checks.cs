@@ -60,6 +60,7 @@ internal static partial class Program
                 $"basic words: {lesson.Words.Count(w => w.Level == "basic")}");
             return;
         }
+        if (args.Length == 1 && args[0] == "--compact-desktop") { CompactDesktop(); return; }
         if (args.Length == 1 && args[0] == "--selection-desktop") { SelectionDesktop(); return; }
         if (args.Length == 1 && args[0] == "--paragraph-desktop") { ParagraphDesktop(); return; }
         if (args.Length == 1 && args[0] == "--desktop") { Desktop(); return; }

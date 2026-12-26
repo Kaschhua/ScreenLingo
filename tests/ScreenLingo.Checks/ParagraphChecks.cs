@@ -263,6 +263,71 @@ internal static partial class Program
         File.WriteAllBytes(Path.Combine(dir,name+".png"),Render(canvas,height < 200 ? 450 : 684,height+40));
     }
 
+    private static void CompactDesktop()
+    {
+        var app = new Application { ShutdownMode=ShutdownMode.OnExplicitShutdown };
+        var pending = new TaskCompletionSource<Lesson>();
+        var engine = new FakeEngine { Explain=()=>pending.Task };
+        var session = new ReadingSession(engine);
+        var w = new MainWindow(session) { Width=374, ShowActivated=false, Topmost=false };
+        void Click(Button b) => b.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        void Escape() => w.RaiseEvent(new System.Windows.Input.KeyEventArgs(
+            System.Windows.Input.Keyboard.PrimaryDevice, PresentationSource.FromVisual(w)!, 0,
+            System.Windows.Input.Key.Escape) { RoutedEvent=System.Windows.Input.Keyboard.PreviewKeyDownEvent });
+        Exception? error=null;
+        w.ContentRendered += Run;
+        async void Run(object? sender, EventArgs e)
+        {
+            w.ContentRendered -= Run;
+            try
+            {
+                w.Compact.IsChecked=true;
+                await Task.Delay(350);
+                double top=w.Top, toolbar=w.ActualHeight;
+                Assert(!w.FoldResult.IsVisible && !w.ExpandResult.IsVisible,"empty compact controls");
+                await session.TranslateAsync([1],DateTime.Now);
+                await Task.Delay(400);
+                Assert(w.FoldResult.IsVisible && w.ActualHeight>toolbar+20,"compact result");
+                w.Study.IsChecked=true;
+                Click(w.FoldResult);
+                await Task.Delay(350);
+                Assert(w.Settings.TranslatePoint(new Point(w.Settings.ActualWidth,0),w).X<=w.ActualWidth &&
+                    w.Go.ActualWidth>=w.GoLabel.ActualWidth+26, "buttons fit while busy and folded");
+                pending.SetResult(Details);
+                await Task.Delay(500);
+                Assert(w.ExpandResult.IsVisible && !w.Scroll.IsVisible && session.Notes==Details &&
+                    Math.Abs(w.Top-top)<2 && Math.Abs(w.ActualHeight-toolbar)<2,"fold through pending lesson");
+                w.Quick.IsChecked=true;
+                w.Study.IsChecked=true;
+                Assert(w.ExpandResult.IsVisible,"stay folded on mode changes");
+                Click(w.ExpandResult);
+                await Task.Delay(500);
+                Assert(w.Scroll.IsVisible && w.ActualHeight>toolbar+50 && engine.Requests==1 && engine.Explanations==1,"cached lesson");
+                Escape();
+                Assert(w.ExpandResult.IsVisible,"Esc folds");
+                w.Quick.IsChecked=true;
+                await session.TranslateAsync([2],DateTime.Now);
+                await Task.Delay(450);
+                Assert(w.FoldResult.IsVisible && w.Scroll.IsVisible && engine.Requests==2,"same text opens on next request");
+                var wait=new TaskCompletionSource<Translation>();
+                engine.Translate=()=>wait.Task;
+                var run=session.TranslateAsync([3],DateTime.Now);
+                Escape();
+                Assert(session.Stage==Work.Idle && w.FoldResult.IsVisible,"Esc cancels before folding");
+                wait.SetResult(Sample);
+                await run;
+                Click(w.FoldResult);
+                w.Compact.IsChecked=false;
+                Assert(w.Scroll.IsVisible && !w.ExpandResult.IsVisible && !w.FoldResult.IsVisible,"full layout");
+                Console.WriteLine("PASS compact height, top edge, pending lesson, reuse, auto-expand and Esc");
+            }
+            catch (Exception ex) { error=ex; }
+            finally { w.Close(); app.Shutdown(); }
+        }
+        app.Run(w);
+        if (error!=null) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(error).Throw();
+    }
+
     private static void CheckParagraphView(string dir)
     {
         var result = ModelOutput.ParseTranslation(PairsJson);
@@ -344,7 +409,15 @@ internal static partial class Program
         Assert(w.Commit(floating with { Theme="light" },null,false)==null, "light compact");
         Save("compact-reading",446,770);
         Assert(w.Compact.IsChecked == true && w.Landscape.Visibility == Visibility.Collapsed &&
-            w.ResultTools.Child == w.ReadingActions, "compact independent of glass");
+            w.FloatingStatus.Child == w.ReadingActions, "compact independent of glass");
+        w.FoldResult.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Save("compact-folded",410,160);
+        Assert(w.Settings.TranslatePoint(new Point(w.Settings.ActualWidth,0),w.ReaderPage).X<=410,"settings stays in toolbar");
+        Assert(w.Scroll.Visibility==Visibility.Collapsed && w.ExpandResult.Visibility==Visibility.Visible &&
+            w.FloatingStatus.Visibility==Visibility.Collapsed,"hide all reading actions");
+        w.ExpandResult.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Assert(Row(0)==originalRow && Row(0).Details.Visibility==Visibility.Visible,"preserve expanded paragraph");
+        w.FoldResult.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         w.Compact.IsChecked = false;
         Assert(w.BrandSlot.Child == w.ReaderButtons && w.Landscape.Visibility == Visibility.Visible &&
             w.FooterCard.Visibility == Visibility.Visible && Row(0).Details.Visibility == Visibility.Visible &&

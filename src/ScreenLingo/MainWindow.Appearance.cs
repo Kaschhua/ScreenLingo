@@ -103,6 +103,7 @@ public partial class MainWindow
         ModeRow.Margin = new Thickness(0,0,0,compact ? 6 : 12);
         Modes.Height = compact ? 34 : 40;
         Go.Height = compact ? 36 : 44;
+        Go.Padding = compact ? new Thickness(7,5,7,5) : new Thickness(18,9,18,9);
         ToolCard.Padding = compact ? new Thickness(10,5,10,0) : new Thickness(18,16,18,0);
         ReadingArea.Margin = floating ? new Thickness(0,6,0,0) :
             compact ? new Thickness(10,0,10,6) : new Thickness(18,0,18,10);
@@ -146,15 +147,14 @@ public partial class MainWindow
         ToolCard.CornerRadius = floating ? new CornerRadius(0,0,16,16) : default;
         HintCard.Background = floating ? controls : null;
         HintCard.Padding = floating ? new Thickness(12,5,12,5) : default;
-        // Share the same copy/reading controls. In the floating style they stay
-        // on the upper card so that only the sentences occupy the scroll region.
-        var slot = floating ? FloatingStatus : ResultTools;
+        // Keep the fold control reachable even at the end of a long lesson.
+        var slot = IsCompact ? FloatingStatus : ResultTools;
         if (slot.Child == null)
         {
-            (floating ? ResultTools : FloatingStatus).Child = null;
+            (IsCompact ? ResultTools : FloatingStatus).Child = null;
             slot.Child = ReadingActions;
         }
-        ResultTools.Visibility = VisibleIf(!floating);
+        ResultTools.Visibility = VisibleIf(!IsCompact);
         FooterCard.Background = glass ? null : (Brush)Resources["Footer"];
         FooterCard.BorderThickness = glass ? default : new Thickness(0,1,0,0);
         UpdateCompactHeight();

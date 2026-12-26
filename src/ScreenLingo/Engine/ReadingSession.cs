@@ -32,6 +32,7 @@ internal sealed class ReadingSession(ITranslationEngine engine, Func<TimeSpan, C
     // A level change redisplays the cached lesson. Only a new explanation reads this value.
     public bool HasBasics { get; set; }
     public Translation? Result { get; private set; }
+    internal long ResultVersion { get; private set; }
     public Lesson? Notes { get; private set; }
     public const int LessonLimit = 1500;
     public const int MaxLessonRetries = 3;
@@ -116,6 +117,7 @@ internal sealed class ReadingSession(ITranslationEngine engine, Func<TimeSpan, C
             var result = await _engine.TranslateAsync(png, operation.Token);
             if (_active != operation) return;
             Result = result;
+            ResultVersion++;
             ResultTime = captured;
             TranslationTime = _timer.Elapsed;
             LessonTime = TimeSpan.Zero;

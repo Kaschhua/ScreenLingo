@@ -16,6 +16,39 @@ public partial class MainWindow
     private bool _fitQueued;
     private double _resizeStart, _resizeTarget;
     private long _resizeTime;
+    private double _resizeDuration;
+    private long? _foldedVersion;
+
+    private void FoldTranslation(object sender, RoutedEventArgs e)
+    {
+        if (!IsCompact || _session.Result == null) return;
+        _foldedVersion = _session.ResultVersion;
+        ApplyResultVisibility();
+        ExpandResult.Focus();
+    }
+
+    private void ExpandTranslation(object sender, RoutedEventArgs e)
+    {
+        if (_foldedVersion == null) return;
+        _foldedVersion = null;
+        ApplyResultVisibility();
+        Motion.Reveal(ResultPanel, 0, 5);
+        FoldResult.Focus();
+    }
+
+    private void ApplyResultVisibility()
+    {
+        bool hasResult = _session.Result != null;
+        // Lesson updates (including retries) belong to the same translation.
+        if (!IsCompact || !hasResult || _foldedVersion != _session.ResultVersion)
+            _foldedVersion = null;
+        bool folded = _foldedVersion.HasValue;
+        ExpandResult.Visibility = VisibleIf(folded);
+        FoldResult.Visibility = VisibleIf(IsCompact && hasResult && !folded);
+        Scroll.Visibility = VisibleIf(!IsCompact || (hasResult && !folded));
+        ResultPanel.Visibility = VisibleIf(hasResult && !folded);
+        UpdateCompactHeight();
+    }
 
     // Preserve the reading height separately while the user moves or resizes the toolbar.
     private bool _placementReady;
@@ -68,7 +101,7 @@ public partial class MainWindow
         };
         _resizeTimer.Tick += (_, _) =>
         {
-            double time = Math.Clamp((Environment.TickCount64 - _resizeTime) / 190.0, 0, 1);
+            double time = Math.Clamp((Environment.TickCount64 - _resizeTime) / _resizeDuration, 0, 1);
             if (time >= 1) _resizeTimer.Stop();
             SetCompactHeight(_resizeTarget + (_resizeStart - _resizeTarget) * Math.Pow(1 - time, 3));
         };
@@ -95,12 +128,13 @@ public partial class MainWindow
             Scroll.VerticalScrollBarVisibility = needed > limit ? ScrollBarVisibility.Auto : ScrollBarVisibility.Hidden;
             if (_resizeTimer.IsEnabled && Math.Abs(_resizeTarget - target) < .1) return;
             _resizeTimer.Stop();
-            if (!hasResult || !Motion.Enabled || Math.Abs(ActualHeight - target) < 4 || ActualHeight > limit + 1)
+            if ((!hasResult && !_foldedVersion.HasValue) || !Motion.Enabled || Math.Abs(ActualHeight - target) < 4 || ActualHeight > limit + 1)
             {
                 SetCompactHeight(target);
                 return;
             }
             _resizeStart = ActualHeight;
+            _resizeDuration = target < _resizeStart ? 180 : 220;
             _resizeTarget = target;
             _resizeTime = Environment.TickCount64;
             _resizeTimer.Start();
