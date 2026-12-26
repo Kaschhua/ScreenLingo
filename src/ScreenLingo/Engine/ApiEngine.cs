@@ -13,7 +13,7 @@ using System.Threading.Tasks;
 namespace ScreenLingo.Engine;
 
 internal sealed class ApiEngine(ApiProfile profile, string apiKey, HttpClient? client = null,
-    string sourceLanguage = "auto") : ITranslationEngine
+    string sourceLanguage = "auto", string backgroundPrefix = "") : ITranslationEngine
 {
     private readonly ApiProfile config = profile.Validate();
     private static readonly HttpClient Shared = new(new SocketsHttpHandler
@@ -135,6 +135,7 @@ internal sealed class ApiEngine(ApiProfile profile, string apiKey, HttpClient? c
         var (prompt, schema) = lesson is null
             ? (ModelOutput.PromptFor(sourceLanguage), ModelOutput.TranslationSchema)
             : ModelOutput.LessonRequest(lesson, hasBasics);
+        prompt = backgroundPrefix + prompt;
         if (chat) prompt = "只返回满足下列 JSON Schema 的 JSON 对象，不要 Markdown 标记。\n" + schema + "\n" + prompt;
 
         if (chat)

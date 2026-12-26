@@ -90,9 +90,22 @@ internal static partial class Program
     {
         var agent = new AgentCli("custom", Path.Combine(AppContext.BaseDirectory,"ScreenLingo.Checks.exe"));
         var store = new PreferenceStore(Path.GetFullPath("artifacts/checks/agent-settings.json"));
-        store.Save(new Preferences { Agent=agent, LastApi="openai" });
+        store.Save(new Preferences { Agent=agent, LastApi="openai", Reading=new("云海来信","译名 Alpha-123",true) });
         var restored = store.Load(out var warning);
         Assert(warning == null && restored.Agent == agent && restored.LastApi=="openai", "remember both provider choices");
+        Assert(restored.Reading.Enabled && restored.Reading.Title=="云海来信" &&
+            ModelOutput.BackgroundPrefix(restored.Reading with {Enabled=false})=="" &&
+            ModelOutput.BackgroundPrefix(new(" ","notes",true))=="", "persist and disable background");
+        var original=new FakeEngine();
+        var neutral=new FakeEngine();
+        var next=new FakeEngine();
+        var session=new ReadingSession(original);
+        await session.TranslateAsync([1],DateTime.Now);
+        session.ChangeBackground(next,neutral);
+        await session.SwitchAsync(true);
+        Assert(neutral.Explanations==1 && next.Explanations==0 && original.Requests==1,"old screenshot never receives new context");
+        await session.TranslateAsync([2],DateTime.Now);
+        Assert(next.Requests==1 && next.Explanations==1,"new screenshot and lesson share context");
         foreach (var preset in AgentPreset.All)
             Assert(AgentPreset.Match(preset.Id.ToUpperInvariant()+".exe")==preset,"preset matching");
         Assert(AgentPreset.Match("unknown.exe").Id=="custom","unknown fallback");
@@ -556,6 +569,11 @@ internal static partial class Program
         File.WriteAllBytes(Path.Combine(dir, "learning-small.png"), Render((FrameworkElement)restored.Content,402,427));
         restored.Close();
         CheckSampleButton(dir);
+        var reading = new ReadingEditor(new("云海来信","主人公和收信人是青梅竹马。小凪统一译作「小凪」。",true),"light",false,_=>"模拟保存");
+        File.WriteAllBytes(Path.Combine(dir,"reading-editor.png"),Render((FrameworkElement)reading.Content,404,401));
+        reading.ClearDraft.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Assert(reading.BookTitle.Text=="" && reading.Notes.Text=="","clear draft");
+        reading.Close();
         CheckParagraphView(dir);
         w.Quick.IsChecked = true;
         Assert(!s.Study && w.NotesPane.Visibility == Visibility.Collapsed, "return quick");

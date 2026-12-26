@@ -72,6 +72,7 @@ internal static partial class ApiChecks
     {
         bool chat = profile.Protocol == "chat" || profile.Protocol=="auto" && profile.BaseUrl.Contains("gateway.example.org");
         bool openAi = profile.BaseUrl=="https://api.openai.com/v1";
+        string prefix=ModelOutput.BackgroundPrefix(new("云海来信","备注：雨\n伞",profile.Protocol=="auto"));
         string endpoint = profile.BaseUrl + (chat ? "/chat/completions" : "/responses");
         int calls = 0;
         var handler = new Handler(async (request, ct) =>
@@ -110,6 +111,8 @@ internal static partial class ApiChecks
                     "Responses 结构化输出");
             }
             string text;
+            Check(prompt.Contains("云海来信")== (profile.Protocol=="auto") &&
+                (prefix=="" || prompt.Contains(prefix)), "API background matches both requests");
             if (image)
             {
                 var url = parts[1].GetProperty("image_url");
@@ -159,7 +162,7 @@ internal static partial class ApiChecks
             }));
         });
         using var http = new HttpClient(handler);
-        var engine = new ApiEngine(profile with { Model = " " + profile.Model + " " }, Dummy, http, "ja");
+        var engine = new ApiEngine(profile with { Model = " " + profile.Model + " " }, Dummy, http, "ja",prefix);
         var result = await engine.TranslateAsync(Image, default);
         var lesson = await engine.ExplainAsync(result, default);
         if (paragraph)

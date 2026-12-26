@@ -33,11 +33,12 @@ internal sealed record AgentCli(string Id = "codex", string Executable = "")
         return Manual;
     }
 
-    public ITranslationEngine Create(string language) => Id == "codex"
-        ? new CodexEngine(language,OverridePath.Length>0 ? OverridePath : null) : new AgentProcess(this,language);
+    public ITranslationEngine Create(string language, string backgroundPrefix="") => Id == "codex"
+        ? new CodexEngine(language,OverridePath.Length>0 ? OverridePath : null) { BackgroundPrefix=backgroundPrefix }
+        : new AgentProcess(this,language,backgroundPrefix:backgroundPrefix);
 }
 
-internal sealed class AgentProcess(AgentCli agent, string language, bool testing=false) : ITranslationEngine
+internal sealed class AgentProcess(AgentCli agent, string language, bool testing=false, string backgroundPrefix="") : ITranslationEngine
 {
     internal Task<bool> CheckHeadless(CancellationToken token) =>
         Run("","",null,s => s.Contains("--json") && s.Contains("--approval-policy"),token,true);
@@ -96,7 +97,7 @@ internal sealed class AgentProcess(AgentCli agent, string language, bool testing
                 RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true,
                 StandardInputEncoding = utf8, StandardOutputEncoding = utf8
             };
-            var input = AgentPreset.Configure(start,agent.Id,prompt,schema,png,help);
+            var input = AgentPreset.Configure(start,agent.Id,backgroundPrefix + prompt,schema,png,help);
             ct.ThrowIfCancellationRequested();
             using var process = Process.Start(start) ?? throw new TranslationException("无法启动 CLI。");
             using var registration = ct.Register(() => Stop(process));

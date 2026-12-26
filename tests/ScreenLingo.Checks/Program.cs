@@ -46,6 +46,7 @@ internal static partial class Program
                 Assert(root.GetProperty("prompt").GetString()!.Length > 0 &&
                     root.GetProperty("schema").ValueKind == JsonValueKind.Object, "adapter payload");
                 var image = root.GetProperty("imageBase64");
+                Assert(root.GetProperty("prompt").GetString()!.Contains("Alpha-123"),"CLI background on image and lesson");
                 if (image.ValueKind == JsonValueKind.String && image.GetBytesFromBase64()[0] == 255)
                     Thread.Sleep(10000);
                 Console.WriteLine(image.ValueKind == JsonValueKind.Null ? NotesJson : PairsJson);

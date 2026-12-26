@@ -15,10 +15,19 @@ internal sealed class ReadingSession(ITranslationEngine engine, Func<TimeSpan, C
     Action<LessonFailure>? diagnose = null)
 {
     private ITranslationEngine _engine = engine;
+    private ITranslationEngine _currentImageEngine = engine;
+
+    // New background applies to the next capture. Never send either title on later
+    // retries or lessons for a screenshot from before the change.
+    internal void ChangeBackground(ITranslationEngine next, ITranslationEngine withoutBackground)
+    {
+        _engine = next;
+        _currentImageEngine = withoutBackground;
+    }
 
     public void ChangeEngine(ITranslationEngine next)
     {
-        _engine = next;
+        _currentImageEngine = _engine = next;
         Clear();
     }
 
@@ -96,14 +105,17 @@ internal sealed class ReadingSession(ITranslationEngine engine, Func<TimeSpan, C
 
     public Task RetryAsync()
     {
-        if (CanRetryImage) return TranslateAsync(_retryImage!, _imageTime);
+        if (CanRetryImage) return TranslateImageAsync(_retryImage!, _imageTime, _currentImageEngine);
         if (Stage == Work.Idle && LessonError != null && Study) return ExplainAsync();
         return Task.CompletedTask;
     }
 
-    public async Task TranslateAsync(byte[] png, DateTime captured)
+    public Task TranslateAsync(byte[] png, DateTime captured) => TranslateImageAsync(png,captured,_engine);
+
+    private async Task TranslateImageAsync(byte[] png, DateTime captured, ITranslationEngine service)
     {
         Invalidate();
+        _currentImageEngine = service;
         using var operation = new CancellationTokenSource();
         _active = operation;
         _retryImage = png;
@@ -114,7 +126,7 @@ internal sealed class ReadingSession(ITranslationEngine engine, Func<TimeSpan, C
         Changed?.Invoke();
         try
         {
-            var result = await _engine.TranslateAsync(png, operation.Token);
+            var result = await service.TranslateAsync(png, operation.Token);
             if (_active != operation) return;
             Result = result;
             ResultVersion++;
@@ -173,7 +185,6 @@ internal sealed class ReadingSession(ITranslationEngine engine, Func<TimeSpan, C
         int[] missing = index.HasValue ? [index.Value] : pairs == null ? [0] :
             Enumerable.Range(0, pairs.Length).Where(i => Notes?.BySentence?[i] == null).ToArray();
         bool level = HasBasics;
-        var service = _engine;
         var initial = new Queue<int[]>(missing.Chunk(LessonBatchSize));
         var pending = new List<Task<BatchResult>>();
         var recovery = new Queue<(int[] Rows, TranslationException Error)>();
@@ -282,7 +293,7 @@ internal sealed class ReadingSession(ITranslationEngine engine, Func<TimeSpan, C
             {
                 var request = pairs == null || rows.Length == pairs.Length ? input :
                     Translation.Group(rows.Select(i => pairs[i]).ToArray());
-                var value = await service.ExplainAsync(request, operation.Token, level);
+                var value = await _currentImageEngine.ExplainAsync(request, operation.Token, level);
                 return new(rows, value, null, started.ElapsedMilliseconds);
             }
             catch (Exception ex)

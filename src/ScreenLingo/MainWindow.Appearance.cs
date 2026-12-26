@@ -149,9 +149,9 @@ public partial class MainWindow
         Shell.CornerRadius = glass && !floating ? new CornerRadius(16) : default;
         TitleBar.Background = floating ? WithHighlight(controls) : null;
         TitleBar.CornerRadius = floating ? new CornerRadius(16,16,0,0) : default;
-        WindowLabel.Text = fallback ? "柔雾不可用 · 已增强底色" : !glass ? Title :
-            _previewMist ? "⠿   柔雾 · 本次预览" : "译读  ·  柔雾玻璃";
-        WindowLabel.ToolTip = fallback ? _glass?.Error : null;
+        WindowLabel.Text = fallback ? "译读 ⚠" : _previewMist ? "预览" : "译读";
+        WindowLabel.ToolTip = fallback ? "柔雾不可用，已增强底色。"+_glass?.Error : Title;
+        RefreshReadingButton();
         ApplyReaderLayout(floating);
         ToolCard.Background = floating ? controls : null;
         ToolCard.CornerRadius = floating ? new CornerRadius(0,0,16,16) : default;

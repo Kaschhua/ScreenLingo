@@ -13,6 +13,7 @@ internal sealed record Preferences
 {
     public string Provider { get; init; } = "cli";
     public AgentCli Agent { get; init; } = new();
+    public ReadingBackground Reading { get; init; } = new();
     public string LastApi { get; init; } = "deepseek";
     public ApiProfile OpenAI { get; init; } = ApiProfile.Default("openai");
     public ApiProfile DeepSeek { get; init; } = ApiProfile.Default("deepseek");
@@ -109,6 +110,7 @@ internal sealed record Preferences
         return this with
         {
             OpenAI = OpenAI.Validate(),
+            Reading = Reading?.Normalize() ?? new(),
             DeepSeek = DeepSeek.Validate(),
             Custom = Custom?.Validate(),
             Profiles = Profiles?.Select(p=>p.Validate()).ToArray(),
@@ -124,13 +126,17 @@ internal sealed record Preferences
         };
     }
 
-    public ITranslationEngine Engine() => Active is { } profile
-        ? new SavedApiEngine(profile.Validate(), Language) : Agent.Create(Language);
+    public ITranslationEngine Engine()
+    {
+        string prefix = ModelOutput.BackgroundPrefix(Reading);
+        return Active is { } profile ? new SavedApiEngine(profile.Validate(), Language, prefix)
+            : Agent.Create(Language, prefix);
+    }
 
-    private sealed class SavedApiEngine(ApiProfile profile, string language) : ITranslationEngine
+    private sealed class SavedApiEngine(ApiProfile profile, string language, string prefix) : ITranslationEngine
     {
         private ApiEngine Open() => new(profile, ApiCredential.Read(profile.CredentialTarget)
-            ?? throw new TranslationException($"没有可用的 {profile.Label} 密钥，请检查设置。"), sourceLanguage: language);
+            ?? throw new TranslationException($"没有可用的 {profile.Label} 密钥，请检查设置。"), sourceLanguage: language, backgroundPrefix: prefix);
         public Task<Translation> TranslateAsync(byte[] png, CancellationToken token) => Open().TranslateAsync(png, token);
         public Task<Lesson> ExplainAsync(Translation translation, CancellationToken token, bool hasBasics = false)
             => Open().ExplainAsync(translation, token, hasBasics);
