@@ -145,8 +145,8 @@ internal static partial class Program
     {
         var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
         var window = new MainWindow(new ReadingSession(new FakeEngine()));
-        var first = new ApiProfile("custom", "https://" + Guid.NewGuid().ToString("N") + ".invalid/v1", "vision", "chat");
-        var second = first with { BaseUrl = first.BaseUrl + "/other" };
+        var first = ApiProfile.New() with { BaseUrl="https://" + Guid.NewGuid().ToString("N") + ".invalid/v1", Model="vision" };
+        var second = ApiProfile.New() with { BaseUrl=first.BaseUrl, Model="vision" };
         var a = new Preferences().Select(first);
         var b = a.Select(second);
         var keyA = first.CredentialTarget;
@@ -159,7 +159,7 @@ internal static partial class Program
             Assert(window.Commit(b, "non-secret-fixture-b", false) == null, "save second test key");
             Assert(ApiCredential.Read(keyA) == "non-secret-fixture-a" && ApiCredential.Read(keyB) == "non-secret-fixture-b",
                 "independent saved credentials");
-            Assert(window.Commit(a, null, true) == null && window.ProviderLabel.Text == "Codex CLI"
+            Assert(window.Commit(b with { Provider=first.Provider }, null, true) == null && window.ProviderLabel.Text == "Codex CLI"
                 && ApiCredential.Read(keyA) == null && ApiCredential.Read(keyB) == "non-secret-fixture-b",
                 "forget selected address only");
         }

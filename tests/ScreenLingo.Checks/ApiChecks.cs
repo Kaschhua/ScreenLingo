@@ -44,8 +44,14 @@ internal static partial class ApiChecks
         throw new InvalidOperationException("未检测到预期 API 错误：" + expected);
     }
 
-    internal static HttpClient SampleClient(byte[] sampleImage) => new(new Handler(async (request, ct) =>
+    internal static HttpClient SampleClient(byte[] sampleImage, bool wrong=false) => new(new Handler(async (request, ct) =>
     {
+        if (request.Method==HttpMethod.Get)
+        {
+            Check(request.RequestUri?.AbsoluteUri=="https://api.deepseek.com/models"
+                && request.Headers.Authorization?.Parameter=="settings-test" && request.Content==null,"models endpoint");
+            return Response("""{"data":[{"id":"deepseek-flash"},{"id":"deepseek-flash"},{"id":"sk-invalid"},{}]}""");
+        }
         Check(request.RequestUri?.AbsoluteUri == "https://api.deepseek.com/responses"
             && request.Headers.Authorization?.Parameter == "settings-test", "设置页发送目标");
         using var json = JsonDocument.Parse(await request.Content!.ReadAsStringAsync(ct));
@@ -53,7 +59,8 @@ internal static partial class ApiChecks
         Check(root.GetProperty("model").GetString() == "deepseek-flash" &&
             root.GetProperty("input")[0].GetProperty("content")[1].GetProperty("image_url").GetString() ==
                 "data:image/png;base64," + Convert.ToBase64String(sampleImage), "设置页内置样例图");
-        var text = """{"sentences":[{"source":"今日は晴れです。","zh":"今天是晴天。","lang":"ja"}]}""";
+        var text = """{"sentences":[{"source":"晴れの日は3267円。","zh":"晴天时为3267日元。","lang":"ja"}]}""";
+        if (wrong) text=text.Replace("3267","1111");
         return Response(JsonSerializer.Serialize(new
         {
             status = "completed",
@@ -63,8 +70,8 @@ internal static partial class ApiChecks
 
     private static async Task RoundTrip(ApiProfile profile, bool paragraph)
     {
-        bool chat = profile.Protocol == "chat";
-        bool openAi = profile.Provider == "openai";
+        bool chat = profile.Protocol == "chat" || profile.Protocol=="auto" && profile.BaseUrl.Contains("gateway.example.org");
+        bool openAi = profile.BaseUrl=="https://api.openai.com/v1";
         string endpoint = profile.BaseUrl + (chat ? "/chat/completions" : "/responses");
         int calls = 0;
         var handler = new Handler(async (request, ct) =>
@@ -78,7 +85,7 @@ internal static partial class ApiChecks
             Check(root.GetProperty("model").GetString() == profile.Model && (!openAi || !root.GetProperty("store").GetBoolean())
                 && !body.Contains(Dummy) && !root.TryGetProperty("tools", out _) &&
                 !root.TryGetProperty("previous_response_id", out _), "独立请求");
-            if (image && profile.Provider == "deepseek")
+            if (image && profile.BaseUrl=="https://api.deepseek.com")
                 Check(chat ? root.GetProperty("thinking").GetProperty("type").GetString() == "disabled"
                     : root.GetProperty("reasoning").GetProperty("effort").GetString() == "none", "DeepSeek 图片翻译关闭深度思考");
             else
@@ -177,6 +184,26 @@ internal static partial class ApiChecks
         var deepSeek = new ApiProfile("deepseek", "https://api.deepseek.com", "deepseek-flash", "chat");
         var custom = new ApiProfile("custom", "https://gateway.example.org/compat/v1", "vendor/vision", "chat");
         await CheckLessonRetries(deepSeek);
+        foreach (var api in new[]{openAi,deepSeek,custom})
+            await RoundTrip(api with {Provider=Guid.NewGuid().ToString("N"),Protocol="auto"},true);
+        foreach (var status in new[]{200,302,401,404})
+        {
+            var handler=new Handler((_,_)=>Task.FromResult(Response(Dummy,status)));
+            using var http=new HttpClient(handler);
+            try { await ApiEngine.ModelsAsync(custom,Dummy,http,default); throw new InvalidOperationException("unexpected models"); }
+            catch (TranslationException ex) { Check(!ex.Message.Contains(Dummy) && handler.Calls==1,"模型列表错误脱敏"); }
+        }
+        using (var cancelled=new CancellationTokenSource())
+        using (var http=new HttpClient(new Handler(async (_,ct)=>
+        {
+            cancelled.Cancel();
+            await Task.Delay(100,ct);
+            return Response("{}");
+        })))
+        {
+            try { await ApiEngine.ModelsAsync(custom,Dummy,http,cancelled.Token); throw new InvalidOperationException("models cancellation"); }
+            catch (OperationCanceledException) when (cancelled.IsCancellationRequested) { }
+        }
         foreach (var profile in new[] { openAi, deepSeek, custom })
             foreach (var protocol in new[] { "responses", "chat" })
             {

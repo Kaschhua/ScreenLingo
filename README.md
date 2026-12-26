@@ -1,10 +1,10 @@
-# 译读 · M3.13
+# 译读 · M3.14
 
 [启动本机最新版](artifacts/latest/ScreenLingo.exe) · [本机发布包](artifacts/ScreenLingo-latest-win-x64.zip) · [工程计划](docs/PLAN.md) · [版本与恢复](docs/WORKFLOW.md)
 
 发布包和测试预览保存在本机。仅克隆源代码时，请先按下方构建说明生成程序。
 
-Windows x64 屏幕选区翻译，日文和英文优先，输出简体中文。进入「设置 → 翻译服务」，先选 Agent CLI 或 API，再选择工具或服务商。新安装默认使用 Codex CLI。运行需要 .NET 10 Desktop Runtime。
+Windows x64 屏幕选区翻译，日文和英文优先，输出简体中文。进入「设置 → 翻译服务」选择 Agent CLI 或 API。新安装默认使用 Codex CLI。运行需要 .NET 10 Desktop Runtime。
 
 ## 精简模式
 
@@ -118,21 +118,20 @@ Windows x64 屏幕选区翻译，日文和英文优先，输出简体中文。�
 - **Codex CLI**　沿用本机登录账户，默认无需配置密钥。窗口显示检测到的程序，鼠标悬停可看完整路径。
 - **Claude Code**　选择「Agent CLI → Claude Code」。检测本机可执行文件后，可使用「测试连接」验证登录和图片翻译。程序请求关闭内置工具、技能和会话持久化。CLI 的具体行为取决于本机版本和配置。
 - **自定义 CLI**　选择可信的 .exe 适配程序。程序以当前用户权限运行，并能接触选区图片和学习文本。接入格式见 [CLI 适配说明](docs/M3.12-REPORT.md)。
-- **DeepSeek**　打开「设置 → 翻译服务 → API → DeepSeek」，保留预填的 `https://api.deepseek.com`、Responses 和 `deepseek-flash`。粘贴自己的 API 密钥，点「测试连接」，看到中文样例后点「保存设置」。官方 [图像理解说明](https://api-docs.deepseek.com/zh-cn/guides/vision/) 介绍了图片输入能力。截图翻译关闭深度思考，讲解保留默认设置。
-- **OpenAI**　预填 `https://api.openai.com/v1`、Responses 和 `gpt-4.1-mini`，沿用 M1 的 OpenAI 凭据。两个官方预设均可修改模型和协议，地址只读。
-- **自定义**　填写可信的 HTTPS 基址和模型名，例如 `https://gateway.example/v1`。基址允许 ASCII 域名、端口和普通路径，不能包含密钥、查询参数或片段。是否带 `/v1` 由服务商决定。程序自动追加 `/chat/completions` 或 `/responses`，界面显示完整请求地址。只支持 Bearer 密钥、图片输入和 JSON 输出。Chat Completions 需支持 `json_object`，Responses 需支持 `json_schema`。
-- **密钥**　在选定的服务和地址下输入。留空可沿用同一地址已保存的密钥，切换服务或编辑基址会清空未保存的密钥。勾选「保存时删除此地址的密钥并切回 CLI」再保存即可删除。自定义服务仅记住最近一次保存的配置，旧地址密钥可通过重新填写相同基址后删除。
+- **API**　填写可信的 HTTPS 服务基址和 Bearer 密钥。点「获取模型」从基址下的 `/models` 选择模型，或手动输入名称。模型列表不保证支持读图。点「测试连接」验证内置图片，再保存。请按服务商要求保留或省略 `/v1`，无需追加具体请求路径。
+- **请求协议**　新配置默认自动。对 `https://api.deepseek.com`、其 `/v1` 和 `https://api.openai.com/v1` 使用 Responses，其余基址使用 Chat Completions。可在高级设置中手动指定。Chat Completions 需要 `json_object`，Responses 需要 `json_schema`，两者均需支持图片输入。
+- **多配置**　点「＋ 新建」添加账号，高级设置中可取名。切换前先保存当前修改。密钥留空可沿用本配置已保存的密钥，切换配置或编辑基址会清空未保存的密钥。已保存的地址更改后将另存为新配置。高级设置中可勾选删除当前配置及密钥，保存后切回 CLI。
 - **服务切换**　保存新的通道、原文语言、API 模型或密钥时会取消旧请求并清空旧结果，保留选区。不会自动补发图片或在服务失败时改用另一个通道。
 
 ## 数据与限制
 
 - 在线处理。仅在主动翻译时将选区图片发送到当前服务，学习模式另外发送原文和译文。已提交的请求在取消后仍可能计费。无持续截图、无剪贴板监听。不要框选敏感信息或不可信的指令内容。
-- 偏好保存在 `%LOCALAPPDATA%\ScreenLingo\preferences-v2.json`。首次读取 M1 的 `preferences.json`，保留旧文件。配置损坏时需要在设置中重新确认服务。官方密钥分别存入当前用户的 Windows 凭据管理器 `ScreenLingo/DeepSeek` 和 `ScreenLingo/OpenAI`，自定义密钥按规范化基址的 SHA-256 摘要单独保存。配置文件不存储密钥字段。请勿将密钥填在地址或模型栏。
+- 偏好保存在 `%LOCALAPPDATA%\ScreenLingo\preferences-v2.json`。保留旧配置的 Windows 凭据位置。新配置按编号和规范化地址分别保存凭据。请勿将密钥填入名称、地址或模型栏。
 - API 禁止自动重定向，OpenAI 预设提交 `store: false`。实际留存和费用取决于服务商，使用自定义地址前请核对接收方。
 - 使用 `codex exec`、临时会话、只读沙箱和独立请求目录，忽略个人配置，关闭已知的命令、浏览器、插件和多代理等功能。非预期工具事件会中止请求。CLI 未提供可验证的统一无工具开关，不能保证所有版本都隔离一切工具，仅读取可信内容。服务端数据处理遵循使用账户的约定。
 - 程序不建翻译历史库。CLI 在当前用户的 `%LOCALAPPDATA%\ScreenLingo\Requests` 临时处理图片和结果，正常结束时清理，异常退出后在下次启动尝试回收。失败时为重试仅在内存保留本次截图，直至重选、下一次请求或退出。
 - 单次翻译原文上限 6000 字符，每次讲解上限 1500 字符。长段落可以按句讲解，单句超限请缩小选区。单次请求超时 90 秒。竖排、花体字、画面截断及特殊读音可能产生误判。受保护的画面或独占全屏可能无法截图。
-- M3.13 暂不含自动翻页、跨显示器框选与原位覆盖。版本范围和验收见 [M3.13 记录](docs/M3.13-REPORT.md)，后续设计见 [工程计划](docs/PLAN.md)。
+- M3.14 暂不含自动翻页、跨显示器框选与原位覆盖。版本范围和验收见 [M3.14 记录](docs/M3.14-REPORT.md)，后续设计见 [工程计划](docs/PLAN.md)。
 
 ## 排查
 

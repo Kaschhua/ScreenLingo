@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Linq;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Threading;
@@ -16,10 +17,33 @@ internal sealed record Preferences
     public ApiProfile OpenAI { get; init; } = ApiProfile.Default("openai");
     public ApiProfile DeepSeek { get; init; } = ApiProfile.Default("deepseek");
     public ApiProfile? Custom { get; init; }
+    public ApiProfile[]? Profiles { get; init; }
+
+    internal Preferences SaveProfile(ApiProfile profile, ApiProfile[] catalog)
+    {
+        profile=profile.Validate();
+        var others=catalog.Where(p=>p.Provider!=profile.Provider).ToArray();
+        var labels=others.Where(p=>p.Model==profile.Model).Select(p=>p.Label).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var label=profile.Label;
+        for (int i=2; labels.Contains(profile.Label); i++)
+            profile=profile with { Name=label[..Math.Min(36,label.Length)]+" ("+i+")" };
+        var entries=others.Prepend(profile).ToArray();
+        return this with { Profiles=entries, Provider=profile.Provider, LastApi=profile.Provider,
+            OpenAI=ApiProfile.Default("openai"), DeepSeek=ApiProfile.Default("deepseek"), Custom=null };
+    }
+
+    internal Preferences RemoveActive()
+    {
+        if (Profiles==null) return this with { Provider="cli" };
+        var kept=Profiles.Where(p=>p.Provider!=Provider).ToArray();
+        return this with { Profiles=kept, Provider="cli", LastApi=kept.FirstOrDefault()?.Provider ?? "" };
+    }
 
     [JsonIgnore] public ApiProfile? Active => Provider == "cli" ? null : For(Provider);
 
-    public ApiProfile For(string provider) => provider switch
+    public ApiProfile For(string provider) => Profiles != null
+        ? Profiles.FirstOrDefault(p=>p.Provider==provider) ?? throw new TranslationException("找不到已保存的 API 配置。")
+        : provider switch
     {
         "openai" => OpenAI,
         "deepseek" => DeepSeek,
@@ -30,6 +54,8 @@ internal sealed record Preferences
     public Preferences Select(ApiProfile profile)
     {
         var validated = profile.Validate();
+        if (Profiles!=null || validated.IsNamed)
+            return SaveProfile(validated, Profiles ?? (Custom==null ? [OpenAI,DeepSeek] : [OpenAI,DeepSeek,Custom]));
         return validated.Provider switch
         {
             "openai" => this with { Provider = "openai", OpenAI = validated },
@@ -67,14 +93,18 @@ internal sealed record Preferences
             !System.Array.Exists(AgentPreset.All,p=>p.Id==Agent.Id) ||
             OpenAI?.Provider != "openai" || DeepSeek?.Provider != "deepseek"
             || (Custom != null && Custom.Provider != "custom")
-            || Provider is not ("cli" or "openai" or "deepseek" or "custom")
-            || (Provider == "custom" && Custom == null))
+            || (Profiles == null && (Provider is not ("cli" or "openai" or "deepseek" or "custom")
+                || (Provider == "custom" && Custom == null)))
+            || (Profiles != null && (Profiles.Any(p=>p==null) ||
+                Profiles.Select(p=>p.Provider).Distinct(StringComparer.OrdinalIgnoreCase).Count()!=Profiles.Length ||
+                (Provider!="cli" && !Profiles.Any(p=>p.Provider==Provider)))))
             throw new TranslationException("服务配置无效，请重新设置。");
         return this with
         {
             OpenAI = OpenAI.Validate(),
             DeepSeek = DeepSeek.Validate(),
             Custom = Custom?.Validate(),
+            Profiles = Profiles?.Select(p=>p.Validate()).ToArray(),
             Language = Language is "ja" or "en" ? Language : "auto",
             Theme = Theme is "dark" or "glass" ? Theme : "light",
             MistTransparency = Math.Clamp(MistTransparency, 0, 100),
@@ -113,7 +143,7 @@ internal sealed class PreferenceStore(string path, string? legacyPath = null)
             bool migrate = !File.Exists(path);
             string? input = migrate ? legacyPath : path;
             if (input == null || !File.Exists(input)) return new();
-            if (new FileInfo(input).Length > 65536) throw new JsonException();
+            if (new FileInfo(input).Length > 1048576) throw new JsonException();
             var json = File.ReadAllText(input);
             var options = JsonSerializer.Deserialize<Preferences>(json) ?? throw new JsonException();
             // Import the old independent glass flag before resolving the legacy system theme.
@@ -153,6 +183,7 @@ internal sealed class PreferenceStore(string path, string? legacyPath = null)
         try
         {
             File.WriteAllText(temp, JsonSerializer.Serialize(preferences.Validate(), new JsonSerializerOptions { WriteIndented = true }));
+            if (new FileInfo(temp).Length>1048576) throw new TranslationException("配置过多，请先删除不用的配置。");
             File.Move(temp, path, true);
         }
         finally { if (File.Exists(temp)) File.Delete(temp); }

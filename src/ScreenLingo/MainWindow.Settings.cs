@@ -124,7 +124,7 @@ public partial class MainWindow
             if (forget)
             {
                 if (target == null) return "请先选择要删除密钥的服务。";
-                next = next with { Provider = "cli" };
+                next = next.RemoveActive();
             }
             else if (target != null && newKey == null && !ApiCredential.Exists(target))
                 return "当前地址没有保存的密钥，请输入 API 密钥。";

@@ -10,6 +10,48 @@
     <Window.Resources>
         <ResourceDictionary>
             <ResourceDictionary.MergedDictionaries><ResourceDictionary Source="Styles.xaml"/></ResourceDictionary.MergedDictionaries>
+            <Style x:Key="ToolPicker" TargetType="ComboBox">
+            <Setter Property="Template"><Setter.Value>
+                <ControlTemplate TargetType="ComboBox">
+                    <Grid>
+                        <ToggleButton Focusable="False" IsChecked="{Binding IsDropDownOpen,RelativeSource={RelativeSource TemplatedParent},Mode=TwoWay}">
+                            <ToggleButton.Template>
+                                <ControlTemplate TargetType="ToggleButton">
+                                    <Border Background="{DynamicResource Field}" BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="8" Padding="12,7">
+                                        <DockPanel>
+                                            <Path DockPanel.Dock="Right" Data="M0,0 L5,5 10,0" VerticalAlignment="Center" Stroke="{DynamicResource Accent}" StrokeThickness="1.6"/>
+                                            <TextBlock Text="{Binding SelectedItem.Title,RelativeSource={RelativeSource AncestorType=ComboBox}}" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource Ink}"/>
+                                        </DockPanel>
+                                    </Border>
+                                </ControlTemplate>
+                            </ToggleButton.Template>
+                        </ToggleButton>
+                        <Popup x:Name="PART_Popup" IsOpen="{TemplateBinding IsDropDownOpen}" Placement="Bottom" AllowsTransparency="True">
+                            <Border Background="{DynamicResource Canvas}" BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="9" Padding="4"
+                                    MinWidth="{Binding ActualWidth,RelativeSource={RelativeSource TemplatedParent}}">
+                                <ScrollViewer MaxHeight="315"><ItemsPresenter/></ScrollViewer>
+                            </Border>
+                        </Popup>
+                    </Grid>
+                </ControlTemplate>
+            </Setter.Value></Setter>
+            <Setter Property="ItemContainerStyle"><Setter.Value>
+                <Style TargetType="ComboBoxItem">
+                    <Setter Property="Template">
+                        <Setter.Value>
+                            <ControlTemplate TargetType="ComboBoxItem">
+                                <Border x:Name="Row" Background="Transparent" Padding="10,6" CornerRadius="6">
+                                    <TextBlock Text="{Binding Title}" Foreground="{DynamicResource Ink}"/>
+                                </Border>
+                                <ControlTemplate.Triggers>
+                                    <Trigger Property="IsHighlighted" Value="True"><Setter TargetName="Row" Property="Background" Value="{DynamicResource Soft}"/></Trigger>
+                                </ControlTemplate.Triggers>
+                            </ControlTemplate>
+                        </Setter.Value>
+                    </Setter>
+                </Style>
+            </Setter.Value></Setter>
+            </Style>
             <Style TargetType="TextBox" BasedOn="{StaticResource Entry}">
                 <Setter Property="CaretBrush" Value="{DynamicResource Ink}"/>
                 <Setter Property="SelectionBrush" Value="{DynamicResource Accent}"/>
@@ -118,49 +160,7 @@
                             <DockPanel Margin="0,16,0,0">
                                 <Button DockPanel.Dock="Right" Style="{StaticResource Flat}" Content="浏览…" Click="BrowseAgent" Margin="6,0,0,0"/>
                                 <Button DockPanel.Dock="Right" Style="{StaticResource Flat}" Content="刷新" Click="RefreshAgent" Margin="6,0,0,0"/>
-                                <ComboBox x:Name="Agents" SelectedValuePath="Id" DisplayMemberPath="Title" SelectionChanged="AgentChanged"
-                                          AutomationProperties.Name="本机工具" Foreground="{DynamicResource Ink}">
-                                    <ComboBox.Template>
-                                        <ControlTemplate TargetType="ComboBox">
-                                            <Grid>
-                                                <ToggleButton Focusable="False" IsChecked="{Binding IsDropDownOpen,RelativeSource={RelativeSource TemplatedParent},Mode=TwoWay}">
-                                                    <ToggleButton.Template>
-                                                        <ControlTemplate TargetType="ToggleButton">
-                                                            <Border Background="{DynamicResource Field}" BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="8" Padding="12,7">
-                                                                <DockPanel>
-                                                                    <Path DockPanel.Dock="Right" Data="M0,0 L5,5 10,0" VerticalAlignment="Center" Stroke="{DynamicResource Accent}" StrokeThickness="1.6"/>
-                                                                    <TextBlock Text="{Binding SelectedItem.Title,RelativeSource={RelativeSource AncestorType=ComboBox}}" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource Ink}"/>
-                                                                </DockPanel>
-                                                            </Border>
-                                                        </ControlTemplate>
-                                                    </ToggleButton.Template>
-                                                </ToggleButton>
-                                                <Popup x:Name="PART_Popup" IsOpen="{TemplateBinding IsDropDownOpen}" Placement="Bottom" AllowsTransparency="True">
-                                                    <Border Background="{DynamicResource Canvas}" BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="9" Padding="4"
-                                                            MinWidth="{Binding ActualWidth,RelativeSource={RelativeSource TemplatedParent}}">
-                                                        <ScrollViewer MaxHeight="315"><ItemsPresenter/></ScrollViewer>
-                                                    </Border>
-                                                </Popup>
-                                            </Grid>
-                                        </ControlTemplate>
-                                    </ComboBox.Template>
-                                    <ComboBox.ItemContainerStyle>
-                                        <Style TargetType="ComboBoxItem">
-                                            <Setter Property="Template">
-                                                <Setter.Value>
-                                                    <ControlTemplate TargetType="ComboBoxItem">
-                                                        <Border x:Name="Row" Background="Transparent" Padding="10,6" CornerRadius="6">
-                                                            <TextBlock Text="{Binding Title}" Foreground="{DynamicResource Ink}"/>
-                                                        </Border>
-                                                        <ControlTemplate.Triggers>
-                                                            <Trigger Property="IsHighlighted" Value="True"><Setter TargetName="Row" Property="Background" Value="{DynamicResource Soft}"/></Trigger>
-                                                        </ControlTemplate.Triggers>
-                                                    </ControlTemplate>
-                                                </Setter.Value>
-                                            </Setter>
-                                        </Style>
-                                    </ComboBox.ItemContainerStyle>
-                                </ComboBox>
+                                <ComboBox x:Name="Agents" Style="{StaticResource ToolPicker}" SelectedValuePath="Id" SelectionChanged="AgentChanged" AutomationProperties.Name="本机工具"/>
                             </DockPanel>
                             <Border Margin="0,12,0,0" Background="{DynamicResource Footer}" Padding="12" CornerRadius="7">
                                 <StackPanel>
@@ -179,35 +179,47 @@
                             </Expander>
                         </StackPanel>
                         <StackPanel x:Name="ApiFields" Visibility="Collapsed">
-                            <TextBlock Style="{StaticResource Caption}" Text="服务提供商"/>
-                            <Border Style="{StaticResource Segmented}">
-                                <UniformGrid Columns="3">
-                                    <RadioButton x:Name="DeepSeek" GroupName="provider" Style="{StaticResource Tab}" Content="DeepSeek" Checked="ServiceChanged"/>
-                                    <RadioButton x:Name="OpenAI" GroupName="provider" Style="{StaticResource Tab}" Content="OpenAI" Checked="ServiceChanged"/>
-                                    <RadioButton x:Name="Custom" GroupName="provider" Style="{StaticResource Tab}" Content="自定义" Checked="ServiceChanged"/>
-                                </UniformGrid>
-                            </Border>
-                            <TextBlock Style="{StaticResource Caption}" Text="服务基址  ·  Base URL" Margin="0,12,0,5"/>
-                            <TextBox x:Name="BaseAddress" MaxLength="2048" AutomationProperties.Name="Base URL" TextChanged="AddressChanged"/>
-                            <TextBlock x:Name="CustomHint" Style="{StaticResource Note}" Margin="0,4,0,0" Text="请填写可信的 HTTPS 地址，按需保留 /v1。程序会自动追加协议路径。"/>
-                            <TextBlock Style="{StaticResource Caption}" Text="请求协议" Margin="0,10,0,5"/>
-                            <Border Style="{StaticResource Segmented}">
-                                <UniformGrid Columns="2">
-                                    <RadioButton x:Name="Responses" GroupName="protocol" Style="{StaticResource Tab}" Content="Responses" Checked="ProtocolChanged"/>
-                                    <RadioButton x:Name="Chat" GroupName="protocol" Style="{StaticResource Tab}" Content="Chat Completions" Checked="ProtocolChanged"/>
-                                </UniformGrid>
-                            </Border>
-                            <TextBlock x:Name="EndpointText" Style="{StaticResource Note}" Margin="0,5,0,0" TextWrapping="Wrap"/>
-                            <DockPanel Margin="0,10,0,5">
-                                <Button x:Name="ResetModel" DockPanel.Dock="Right" Style="{StaticResource Flat}" FontSize="12" Padding="5,1" Foreground="{DynamicResource Accent}" Content="恢复默认模型" Click="UseDefaultModel"/>
-                                <TextBlock Style="{StaticResource Caption}" Text="模型名称" Margin="0" VerticalAlignment="Center"/>
+                            <DockPanel Margin="0,12,0,0">
+                                <Button x:Name="AddProfile" DockPanel.Dock="Right" Style="{StaticResource Flat}" Content="＋ 新建" Click="AddApi" Margin="6,0,0,0"/>
+                                <ComboBox x:Name="Profiles" Style="{StaticResource ToolPicker}" SelectedValuePath="Id" SelectionChanged="ServiceChanged" AutomationProperties.Name="API 配置"/>
                             </DockPanel>
-                            <TextBox x:Name="Model" MaxLength="256" AutomationProperties.Name="模型名称" TextChanged="ResetTest"/>
-                            <TextBlock Style="{StaticResource Caption}" Text="API 密钥" Margin="0,10,0,5"/>
-                            <PasswordBox x:Name="Secret" Style="{StaticResource Entry}" MaxLength="1280" PasswordChanged="ResetTest"
-                                         CaretBrush="{DynamicResource Ink}" AutomationProperties.Name="API 密钥"/>
-                            <TextBlock x:Name="KeyHint" Style="{StaticResource Note}" Margin="0,5,0,0"/>
-                            <CheckBox x:Name="Forget" Margin="0,6,0,0" Content="保存时删除此地址的密钥并切回 CLI" Visibility="Collapsed" Checked="ForgetChanged" Unchecked="ForgetChanged"/>
+                            <TextBlock Style="{StaticResource Caption}" Text="服务基址  ·  Base URL" Margin="0,10,0,4"/>
+                            <TextBox x:Name="BaseAddress" MaxLength="2048" AutomationProperties.Name="Base URL" TextChanged="AddressChanged"/>
+                            <TextBlock x:Name="EndpointText" Style="{StaticResource Note}" Margin="0,4,0,0" TextWrapping="Wrap"/>
+                            <TextBlock Style="{StaticResource Caption}" Text="API 密钥" Margin="0,10,0,4"/>
+                            <DockPanel>
+                                <Button x:Name="Reveal" DockPanel.Dock="Right" Style="{StaticResource Flat}" Content="按住查看" IsEnabled="False"
+                                        Margin="6,0,0,0" ToolTip="只显示本次输入的密钥" PreviewMouseLeftButtonDown="RevealKey"
+                                        PreviewMouseLeftButtonUp="HideKey" LostMouseCapture="HideKey"/>
+                                <Grid>
+                                    <PasswordBox x:Name="Secret" Style="{StaticResource Entry}" MaxLength="1280" PasswordChanged="SecretChanged"
+                                                 CaretBrush="{DynamicResource Ink}" AutomationProperties.Name="API 密钥"/>
+                                    <TextBlock x:Name="KeyPreview" Background="{DynamicResource Field}" VerticalAlignment="Stretch"
+                                               Padding="8,6" TextTrimming="CharacterEllipsis" Visibility="Collapsed"/>
+                                </Grid>
+                            </DockPanel>
+                            <TextBlock x:Name="KeyHint" Style="{StaticResource Note}" Margin="0,4,0,0"/>
+                            <TextBlock Style="{StaticResource Caption}" Text="模型名称" Margin="0,10,0,4"/>
+                            <DockPanel>
+                                <Button x:Name="Fetch" DockPanel.Dock="Right" Style="{StaticResource Flat}" Content="获取模型" Click="FetchModels" Margin="6,0,0,0"/>
+                                <TextBox x:Name="Model" MaxLength="256" AutomationProperties.Name="模型名称" TextChanged="ResetTest"/>
+                            </DockPanel>
+                            <ComboBox x:Name="Models" Style="{StaticResource ToolPicker}" Visibility="Collapsed" Margin="0,6,0,0" AutomationProperties.Name="可选模型" SelectionChanged="ChooseModel"/>
+                            <Expander x:Name="ApiAdvanced" Header="高级设置 · 配置名称与请求协议" Foreground="{DynamicResource Ink}" Margin="0,12,0,0">
+                                <StackPanel>
+                                    <TextBlock Style="{StaticResource Caption}" Text="配置名称（可选）" Margin="0,8,0,4"/>
+                                    <TextBox x:Name="ProfileName" MaxLength="48" AutomationProperties.Name="配置名称"/>
+                                    <Border Style="{StaticResource Segmented}" Margin="0,8,0,0">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions><ColumnDefinition Width="0.7*"/><ColumnDefinition/><ColumnDefinition Width="1.5*"/></Grid.ColumnDefinitions>
+                                            <RadioButton x:Name="Automatic" GroupName="protocol" Style="{StaticResource Tab}" Content="自动" Checked="ProtocolChanged"/>
+                                            <RadioButton x:Name="Responses" Grid.Column="1" GroupName="protocol" Style="{StaticResource Tab}" Content="Responses" Checked="ProtocolChanged"/>
+                                            <RadioButton x:Name="Chat" Grid.Column="2" GroupName="protocol" Style="{StaticResource Tab}" Content="Chat Completions" Checked="ProtocolChanged"/>
+                                        </Grid>
+                                    </Border>
+                                    <CheckBox x:Name="Forget" Margin="0,8,0,0" Content="保存时删除本配置和密钥，切回 CLI" Visibility="Collapsed" Checked="ForgetChanged" Unchecked="ForgetChanged"/>
+                                </StackPanel>
+                            </Expander>
                         </StackPanel>
                         <TextBlock Style="{StaticResource Caption}" Text="原文语言"/>
                         <Border Style="{StaticResource Segmented}">

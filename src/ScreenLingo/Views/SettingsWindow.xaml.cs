@@ -22,14 +22,23 @@ internal partial class SettingsWindow : Window
     private readonly Func<string, bool> _hasCredential;
     private bool _loading = true;
     private bool _hasKey;
-    private string ApiId => OpenAI.IsChecked == true ? "openai" : Custom.IsChecked == true ? "custom" : "deepseek";
-    private string Provider => Api.IsChecked == true ? ApiId : "cli";
+    private readonly ApiProfile[] _catalog;
+    private ApiProfile _newProfile = ApiProfile.New();
+    private ApiProfile Editing => _catalog.FirstOrDefault(p=>p.Provider==Profiles.SelectedValue as string) ?? _newProfile;
+    private string Provider => Api.IsChecked == true ? "api" : "cli";
     private AgentCli Agent = new();
     private bool _editingJson;
     private readonly System.Collections.Generic.Dictionary<string,AgentCli> _choices = new();
     private record AgentConfig(string Id,string Path);
-    private ApiProfile Draft() => new(Provider, BaseAddress.Text, Model.Text,
-        Responses.IsChecked == true ? "responses" : "chat");
+    private ApiProfile Draft()
+    {
+        var saved=Editing;
+        var draft=_newProfile with { BaseUrl=BaseAddress.Text, Model=Model.Text,
+            Protocol=Automatic.IsChecked==true ? "auto" : Responses.IsChecked==true ? "responses" : "chat",
+            Name=string.IsNullOrWhiteSpace(ProfileName.Text) ? null : ProfileName.Text.Trim() };
+        // A changed destination gets a new identity. Never reuse the selected account's secret.
+        return saved!=_newProfile && draft.Address==saved.BaseUrl ? draft with { Provider=saved.Provider } : draft;
+    }
     private string SourceLanguage => Japanese.IsChecked == true ? "ja" : English.IsChecked == true ? "en" : "auto";
     private string Theme => GlassStyle.IsChecked == true ? "glass" : DarkStyle.IsChecked == true ? "dark" : "light";
     private string FrameStyle => (string)FrameChoices.Children.OfType<RadioButton>().Single(b => b.IsChecked == true).Tag;
@@ -49,8 +58,12 @@ internal partial class SettingsWindow : Window
         Agent=current.Agent;
         _choices[Agent.Id]=Agent;
         ListAgents();
-        var last = current.Provider == "cli" ? current.LastApi : current.Provider;
-        (last switch { "openai" => OpenAI, "custom" => Custom, _ => DeepSeek }).IsChecked = true;
+        _catalog=current.Profiles ?? new[]{current.DeepSeek,current.OpenAI,current.Custom}.OfType<ApiProfile>()
+            .Where(p=>p.Provider==current.Provider || p.Provider=="custom" || p!=ApiProfile.Default(p.Provider) || HasLegacyKey(p)).ToArray();
+        var last=current.Provider=="cli" ? current.LastApi : current.Provider;
+        Profiles.ItemsSource=_catalog.Select(p=>new { Id=p.Provider, Title=$"{p.Label}  ·  {p.Model}" })
+            .Append(new {Id="",Title="新建 API 配置"}).ToArray();
+        Profiles.SelectedValue=_catalog.Any(p=>p.Provider==last) ? last : _catalog.FirstOrDefault()?.Provider ?? "";
         _loading = false;
         (current.Provider == "cli" ? Cli : Api).IsChecked = true;
         (current.Language switch { "ja" => Japanese, "en" => English, _ => AutoLang }).IsChecked = true;
@@ -70,6 +83,7 @@ internal partial class SettingsWindow : Window
         SourceInitialized += (_, _) => Palette.Apply(this, Theme);
         Loaded += (_, _) => WindowPlacement.EnsureVisible(this);
         Closed += (_, _) => { _testing?.Cancel(); Secret.Clear(); };
+        Deactivated += HideKey;
     }
 
     private void PageChanged(object sender, RoutedEventArgs e)
@@ -201,29 +215,103 @@ internal partial class SettingsWindow : Window
         CliLocation.Visibility=string.IsNullOrEmpty(CliLocation.Text) ? Visibility.Collapsed : Visibility.Visible;
     }
 
+    private bool HasLegacyKey(ApiProfile p)
+    {
+        try { return _hasCredential(p.CredentialTarget); }
+        catch (TranslationException) { return true; }
+    }
+
+    private void AddApi(object sender,RoutedEventArgs e) => Profiles.SelectedValue="";
+
     private void ServiceChanged(object sender, RoutedEventArgs e)
     {
         if (_loading) return;
-        _loading = true;
-        bool api = Provider != "cli", custom = Provider == "custom";
-        CliFields.Visibility = api ? Visibility.Collapsed : Visibility.Visible;
-        ApiFields.Visibility = api ? Visibility.Visible : Visibility.Collapsed;
+        _loading=true;
+        bool api=Provider=="api";
+        CliFields.Visibility=api ? Visibility.Collapsed : Visibility.Visible;
+        ApiFields.Visibility=api ? Visibility.Visible : Visibility.Collapsed;
         if (!api) ShowAgent();
         else
         {
-            var profile = _current.For(Provider);
-            BaseAddress.IsReadOnly = !custom;
-            BaseAddress.Text = profile.BaseUrl;
-            CustomHint.Visibility = custom ? Visibility.Visible : Visibility.Collapsed;
-            ResetModel.Visibility = custom ? Visibility.Collapsed : Visibility.Visible;
-            Model.Text = profile.Model;
-            (profile.Protocol == "chat" ? Chat : Responses).IsChecked = true;
+            _newProfile=ApiProfile.New();
+            var profile=Editing;
+            AddProfile.IsEnabled=profile!=_newProfile;
+            BaseAddress.Text=profile.BaseUrl;
+            Model.Text=profile.Model;
+            ProfileName.Text=profile.Name ?? "";
+            (profile.Protocol switch { "chat"=>Chat, "responses"=>Responses, _=>Automatic }).IsChecked=true;
         }
-        _loading = false;
-        AddressChanged(sender, e);
+        _loading=false;
+        AddressChanged(sender,e);
     }
 
-    private void UseDefaultModel(object sender, RoutedEventArgs e) => Model.Text = ApiProfile.Default(Provider).Model;
+    private void RevealKey(object sender, MouseButtonEventArgs e)
+    {
+        if (!Reveal.CaptureMouse()) return;
+        e.Handled=true;
+        KeyPreview.Text=Secret.Password;
+        KeyPreview.Visibility=Visibility.Visible;
+    }
+
+    private void HideKey(object? sender,EventArgs e)
+    {
+        KeyPreview.Text="";
+        KeyPreview.Visibility=Visibility.Collapsed;
+        if (Reveal.IsMouseCaptured) Reveal.ReleaseMouseCapture();
+    }
+
+    private void SecretChanged(object sender,RoutedEventArgs e)
+    {
+        HideKey(sender,e);
+        using var password=Secret.SecurePassword;
+        Reveal.IsEnabled=password.Length>0;
+        Models.Visibility=Visibility.Collapsed;
+        Models.ItemsSource=null;
+        ResetTest(sender,e);
+    }
+
+    private sealed record ModelItem(string Title,string? Id);
+    private void ChooseModel(object sender,SelectionChangedEventArgs e)
+    {
+        if (Models.SelectedItem is ModelItem { Id: string id }) Model.Text=id;
+    }
+
+    private string ReadKey(ApiProfile profile) => Secret.Password.Length>0 ? Secret.Password.Trim() :
+        ApiCredential.Read(profile.CredentialTarget) ?? "";
+
+    private async void FetchModels(object sender,RoutedEventArgs e)
+    {
+        if (_testing!=null || Forget.IsChecked==true) return;
+        using var cancel=new CancellationTokenSource();
+        _testing=cancel;
+        Save.IsEnabled=ServiceFields.IsEnabled=false;
+        Test.Content="取消获取";
+        Status.Visibility=Visibility.Collapsed;
+        TestMessage.Visibility=Visibility.Visible;
+        TestMessage.Text="正在获取模型…";
+        Models.Visibility=Visibility.Collapsed;
+        try
+        {
+            var profile=Draft();
+            var ids=await ApiEngine.ModelsAsync(profile,ReadKey(profile),_testClient,cancel.Token);
+            cancel.Token.ThrowIfCancellationRequested();
+            Models.ItemsSource=ids.Select(id=>new ModelItem(id,id))
+                .Prepend(new ModelItem($"请选择模型（{ids.Length} 个）",null)).ToArray();
+            Models.SelectedIndex=0;
+            Models.Visibility=Visibility.Visible;
+            Models.IsDropDownOpen=IsVisible;
+            TestMessage.Text="请选择支持图片输入的模型，或手动填写名称。";
+        }
+        catch (OperationCanceledException) { TestMessage.Text="已取消获取。"; }
+        catch (TranslationException ex) { TestMessage.Text=ex.Message; }
+        catch (Exception) { TestMessage.Text="获取失败，请手动填写模型名称。"; }
+        finally
+        {
+            _testing=null;
+            Save.IsEnabled=ServiceFields.IsEnabled=true;
+            Test.Content="测试连接";
+        }
+    }
 
     private void ProtocolChanged(object sender, RoutedEventArgs e)
     {
@@ -236,7 +324,7 @@ internal partial class SettingsWindow : Window
     {
         try
         {
-            EndpointText.Text = "图片和讲解文本将发送到  " + Draft().Endpoint.AbsoluteUri;
+            EndpointText.Text = "请求地址  " + Draft().Endpoint.AbsoluteUri;
             return true;
         }
         catch (TranslationException ex)
@@ -250,13 +338,15 @@ internal partial class SettingsWindow : Window
     {
         if (_loading) return;
         Secret.Clear();
+        SecretChanged(sender,e);
         Forget.IsChecked = false;
         _hasKey = false;
         Forget.Visibility = Visibility.Collapsed;
         Test.IsEnabled = true;
         ResetTest(sender, e);
         if (Provider == "cli") return;
-        Secret.IsEnabled = PreviewAddress();
+        Fetch.IsEnabled=Secret.IsEnabled = PreviewAddress();
+        if (BaseAddress.Text.Length==0) EndpointText.Text="填写可信的 HTTPS 地址，按需保留 /v1。";
         if (!Secret.IsEnabled)
         {
             KeyHint.Text = "填写有效的服务基址后即可输入密钥。";
@@ -264,11 +354,13 @@ internal partial class SettingsWindow : Window
         }
         try
         {
-            var target = Draft().CredentialTarget;
-            _hasKey = _hasCredential(target);
-            Forget.Visibility = _hasKey ? Visibility.Visible : Visibility.Collapsed;
-            KeyHint.Text = _hasKey ? "此地址已有密钥。留空沿用，输入新值可替换。"
-                : "保存后，密钥仅存入本机 Windows 凭据管理器。";
+            var draft=Draft();
+            _hasKey = _hasCredential(draft.CredentialTarget);
+            Forget.Visibility = draft.Provider!=_newProfile.Provider ? Visibility.Visible : Visibility.Collapsed;
+            KeyHint.Text = _hasKey ? "本配置已保存密钥。留空沿用，输入新值可替换。"
+                : Editing!=_newProfile && draft.Provider==_newProfile.Provider
+                    ? "地址已更改，将另存为新配置。请重新填写密钥。"
+                    : "密钥仅保存在本机 Windows 凭据管理器。";
         }
         catch (TranslationException ex)
         {
@@ -280,7 +372,7 @@ internal partial class SettingsWindow : Window
     {
         if (_loading) return;
         Secret.Clear();
-        Secret.IsEnabled = Test.IsEnabled = Forget.IsChecked != true;
+        Fetch.IsEnabled=Secret.IsEnabled=Test.IsEnabled=BaseAddress.IsEnabled=Model.IsEnabled=Forget.IsChecked!=true;
         ResetTest(sender, e);
     }
 
@@ -320,9 +412,11 @@ internal partial class SettingsWindow : Window
                 if (Agent.Id != "codex" || Agent.Manual.Length>0) Agent.Resolve();
                 return null;
             }
+            if (Forget.IsChecked == true) return null;
             var profile = Draft().Validate();
-            if (Forget.IsChecked == true && _hasKey) return null;
-            if (profile.Provider == "deepseek" && profile.Model == "deepseek-v4-pro")
+            if (Secret.Password.Length>0 && (profile.Name==Secret.Password.Trim() || profile.Model==Secret.Password.Trim()))
+                return "请勿在配置名或模型名称中填写密钥。";
+            if (profile.Service == "deepseek" && profile.Model == "deepseek-v4-pro")
                 return "截图翻译需要支持图片的模型，请使用 deepseek-flash。";
             if (Secret.Password.Length == 0 && _hasKey) return null;
             return ApiCredential.IsValidKey(Secret.Password.Trim()) ? null : $"请填写有效的 {profile.Label} API 密钥。";
@@ -347,11 +441,11 @@ internal partial class SettingsWindow : Window
             return;
         }
         bool api = Provider != "cli";
-        var selected = api ? _current.Select(Draft()) : _current with { Provider = "cli" };
+        var selected = api ? _current.SaveProfile(Forget.IsChecked==true ? Editing : Draft(),_catalog) : _current with { Provider = "cli" };
         var updated = selected with
         {
             Agent = api ? _current.Agent : Agent,
-            LastApi = ApiId,
+            LastApi = api ? selected.Provider : (Profiles.SelectedValue as string is {Length:>0} id ? id : _current.LastApi),
             Language = SourceLanguage, Theme = Theme, FrameStyle = FrameStyle,
             MistTransparency = (int)Transparency.Value,
             MistSoftness = (int)Softness.Value, MistContrast = ProtectText.IsChecked == true,
@@ -405,9 +499,12 @@ internal partial class SettingsWindow : Window
                 return;
             }
             ITranslationEngine engine = profile == null ? Agent.Create(SourceLanguage)
-                : new ApiEngine(profile, Secret.Password.Length == 0 ?
-                    ApiCredential.Read(profile.CredentialTarget) ?? "" : Secret.Password.Trim(), _testClient, SourceLanguage);
-            var result = await engine.TranslateAsync(SampleImage(SourceLanguage), cancel.Token);
+                : new ApiEngine(profile,ReadKey(profile),_testClient,SourceLanguage);
+            var challenge=profile==null ? "" : SampleCode();
+            var result = await engine.TranslateAsync(SampleImage(SourceLanguage,challenge), cancel.Token);
+            if (profile!=null && (!result.Source.Normalize(System.Text.NormalizationForm.FormKC).Contains(challenge)
+                || !result.Zh.Any(c=>c>='一' && c<='龥')))
+                throw new TranslationException("未通过图片识别测试，请确认模型支持读图并能输出中文。");
             TestMessage.Text = "测试成功　" + result.Zh;
         }
         catch (OperationCanceledException) { TestMessage.Text = "已取消测试。"; }
@@ -421,11 +518,13 @@ internal partial class SettingsWindow : Window
         }
     }
 
+    internal Func<string> SampleCode { get; init; } = () => Random.Shared.Next(1000,10000).ToString();
     internal static byte[] SampleImage(string language,string code="")
     {
         var text = new TextBlock
         {
-            Text = language == "en" ? "The sky is blue." : code=="" ? "今日は晴れです。" : $"晴れの日は{code}円。",
+            Text = language == "en" ? (code=="" ? "The sky is blue." : $"Room {code} is open.")
+                : code=="" ? "今日は晴れです。" : $"晴れの日は{code}円。",
             FontSize = 30, Foreground = Brushes.Black, Background = Brushes.White,
             Padding = new Thickness(16), FontFamily = new FontFamily("Yu Gothic UI, Microsoft YaHei")
         };

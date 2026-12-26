@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
@@ -25,6 +26,34 @@ internal sealed class ApiEngine(ApiProfile profile, string apiKey, HttpClient? c
         Timeout = Timeout.InfiniteTimeSpan,
         MaxResponseContentBufferSize = 2 * 1024 * 1024
     };
+
+    internal static async Task<string[]> ModelsAsync(ApiProfile draft, string key, HttpClient? client, CancellationToken token)
+    {
+        if (!ApiCredential.IsValidKey(key)) throw new TranslationException("请先填写 API 密钥。");
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
+        timeout.CancelAfter(TimeSpan.FromSeconds(15));
+        using var request = new HttpRequestMessage(HttpMethod.Get, draft.Address + "/models");
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer",key);
+        try
+        {
+            using var response = await (client ?? Shared).SendAsync(request, timeout.Token).ConfigureAwait(false);
+            if (response.StatusCode is System.Net.HttpStatusCode.Unauthorized or System.Net.HttpStatusCode.Forbidden)
+                throw new TranslationException("获取模型被拒绝，请检查密钥和账户权限。");
+            response.EnsureSuccessStatusCode();
+            using var doc = JsonDocument.Parse(await response.Content.ReadAsByteArrayAsync(timeout.Token).ConfigureAwait(false));
+            var ids = doc.RootElement.GetProperty("data").EnumerateArray()
+                .Where(x=>x.ValueKind==JsonValueKind.Object && x.TryGetProperty("id",out var id) && id.ValueKind==JsonValueKind.String)
+                .Select(x=>x.GetProperty("id").GetString()!)
+                .Where(id=>id!=key && ApiProfile.IsValidModel(id)).Distinct(StringComparer.Ordinal)
+                .Order(StringComparer.OrdinalIgnoreCase).ToArray();
+            timeout.Token.ThrowIfCancellationRequested();
+            return ids.Length>0 ? ids : throw new TranslationException("未返回可选模型，请手动填写。");
+        }
+        catch (OperationCanceledException) when (!token.IsCancellationRequested)
+        { throw new TranslationException("获取模型超时，可手动填写。"); }
+        catch (Exception ex) when (ex is JsonException or HttpRequestException or KeyNotFoundException or InvalidOperationException)
+        { throw new TranslationException("服务未提供兼容的模型列表，请手动填写。"); }
+    }
 
     public Task<Translation> TranslateAsync(byte[] png, CancellationToken token) =>
         RequestAsync(png, null, ModelOutput.ParseTranslation, token);
@@ -71,7 +100,7 @@ internal sealed class ApiEngine(ApiProfile profile, string apiKey, HttpClient? c
                 }
                 throw Failure(0);
             }
-            var text = config.Protocol == "chat" ? ChatText(root) : OutputText(root);
+            var text = config.WireProtocol == "chat" ? ChatText(root) : OutputText(root);
             if (string.IsNullOrWhiteSpace(text)) throw new TranslationException("API 没有返回文本，请重试。", LessonRetry.Transient);
             return parse(text);
         }
@@ -95,10 +124,10 @@ internal sealed class ApiEngine(ApiProfile profile, string apiKey, HttpClient? c
     private JsonContent BuildContent(string? url, Translation? lesson, bool hasBasics)
     {
         var body = new Dictionary<string, object> { ["model"] = config.Model };
-        if (config.Provider == "openai") body["store"] = false;
-        bool chat = config.Protocol == "chat";
+        if (config.Service == "openai") body["store"] = false;
+        bool chat = config.WireProtocol == "chat";
         // Skip extended reasoning on the screenshot step. Keep the provider default for lessons.
-        if (config.Provider == "deepseek" && lesson == null)
+        if (config.Service == "deepseek" && lesson == null)
         {
             if (chat) body["thinking"] = new { type = "disabled" };
             else body["reasoning"] = new { effort = "none" };
@@ -128,7 +157,7 @@ internal sealed class ApiEngine(ApiProfile profile, string apiKey, HttpClient? c
                 ["name"] = lesson is null ? "translation" : "lesson",
                 ["schema"] = JsonSerializer.Deserialize<JsonElement>(schema)
             };
-            if (config.Provider == "openai") format["strict"] = true;
+            if (config.Service == "openai") format["strict"] = true;
             body["input"] = new[] { new { type = "message", role = "user", content } };
             body["text"] = new { format };
         }

@@ -8,6 +8,18 @@ namespace ScreenLingo.Engine;
 
 internal sealed record ApiProfile(string Provider, string BaseUrl, string Model, string Protocol)
 {
+    [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
+    public string? Name { get; init; }
+    internal bool IsNamed => Guid.TryParseExact(Provider,"N",out _);
+    internal string Address => NormalizeAddress();
+    internal string Service => Address switch
+    {
+        "https://api.openai.com/v1" => "openai",
+        "https://api.deepseek.com" or "https://api.deepseek.com/v1" => "deepseek",
+        _ => "custom"
+    };
+    internal string WireProtocol => Protocol == "auto" ? Service == "custom" ? "chat" : "responses" : Protocol;
+    internal static ApiProfile New() => new(Guid.NewGuid().ToString("N"),"","","auto");
     public static ApiProfile Default(string provider) => provider switch
     {
         "openai" => new(provider, "https://api.openai.com/v1", "gpt-4.1-mini", "responses"),
@@ -17,12 +29,12 @@ internal sealed record ApiProfile(string Provider, string BaseUrl, string Model,
     };
 
     [JsonIgnore]
-    public string Label => Provider switch
+    public string Label => Name ?? Provider switch
     {
         "openai" => "OpenAI",
         "deepseek" => "DeepSeek",
         "custom" => "自定义兼容服务",
-        _ => "未知服务"
+        _ => Uri.TryCreate(BaseUrl,UriKind.Absolute,out var uri) ? uri.Host : "新配置"
     };
 
     [JsonIgnore]
@@ -31,8 +43,8 @@ internal sealed record ApiProfile(string Provider, string BaseUrl, string Model,
         get
         {
             string address = NormalizeAddress();
-            if (Protocol is not ("responses" or "chat")) throw new TranslationException("请求协议无效。");
-            string path = Protocol == "responses" ? "/responses" : "/chat/completions";
+            if (WireProtocol is not ("responses" or "chat")) throw new TranslationException("请求协议无效。");
+            string path = WireProtocol == "responses" ? "/responses" : "/chat/completions";
             return new Uri(address + path, UriKind.Absolute);
         }
     }
@@ -48,6 +60,7 @@ internal sealed record ApiProfile(string Provider, string BaseUrl, string Model,
             {
                 "openai" => "ScreenLingo/OpenAI",
                 "deepseek" => "ScreenLingo/DeepSeek",
+                _ when IsNamed => "ScreenLingo/Profile/" + Provider + "/" + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(address))),
                 _ => "ScreenLingo/Custom/" + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(address)))
             };
         }
@@ -56,7 +69,9 @@ internal sealed record ApiProfile(string Provider, string BaseUrl, string Model,
     public ApiProfile Validate()
     {
         string address = NormalizeAddress();
-        if (Protocol is not ("chat" or "responses"))
+        if (Name != null && (Name.Length > 48 || Name.Any(char.IsControl) || Name.Split(' ').Any(LooksLikeKey)))
+            throw new TranslationException("请检查配置名称，勿填写密钥。");
+        if (Protocol is not ("chat" or "responses" or "auto"))
             throw new TranslationException("请选择 Responses 或 Chat Completions 协议。");
         string model = Model?.Trim(' ') ?? "";
         if (!IsValidModel(model))
@@ -78,7 +93,8 @@ internal sealed record ApiProfile(string Provider, string BaseUrl, string Model,
 
     private string NormalizeAddress()
     {
-        var defaults = Default(Provider);
+        if (!IsNamed && Provider is not ("openai" or "deepseek" or "custom"))
+            throw new TranslationException("无效的配置标识。");
         string raw = BaseUrl?.Trim(' ') ?? "";
         const string prefix = "https://";
         // Inspect the original spelling before Uri can collapse dot segments, normalize
@@ -119,8 +135,8 @@ internal sealed record ApiProfile(string Provider, string BaseUrl, string Model,
         }
 
         string canonical = prefix + uri.Authority + path;
-        if (Provider != "custom" && canonical != defaults.BaseUrl)
-            throw new TranslationException($"{Label} 的服务地址固定。如需其他地址，请选择自定义兼容服务。");
+        if (!IsNamed && Provider != "custom" && canonical != Default(Provider).BaseUrl)
+            throw new TranslationException("原有配置的地址已更改，请另存为新配置。");
         return canonical;
     }
 

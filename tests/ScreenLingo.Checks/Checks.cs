@@ -193,6 +193,17 @@ internal static partial class Program
             catch (TranslationException) { }
         }
         Assert(store.Load(out _) == combined && !File.ReadAllText(path).Contains("sk-testdummy"), "invalid write preserved settings");
+        var first=ApiProfile.New() with {Name="账号甲",BaseUrl=custom.BaseUrl,Model="vision"};
+        var second=ApiProfile.New() with {Name="账号乙",BaseUrl=custom.BaseUrl,Model="vision"};
+        store.Save(combined.Select(first).Select(second));
+        var loaded=store.Load(out warning);
+        Assert(warning==null && loaded.Profiles?.Length==5 && loaded.Active==second.Validate()
+            && loaded.For(first.Provider).Name=="账号甲" && loaded.For("custom")==custom.Validate()
+            && first.CredentialTarget!=second.CredentialTarget && first.WireProtocol=="chat"
+            && (first with {BaseUrl="https://api.deepseek.com/"}).WireProtocol=="responses"
+            && (first with {BaseUrl="https://api.openai.com/v1"}).WireProtocol=="responses"
+            && (first with {BaseUrl="https://api.openai.com.example/v1"}).WireProtocol=="chat"
+            && loaded.RemoveActive().Profiles?.Length==4,"API profile migration, isolation and auto protocol");
         File.WriteAllText(path, """{"Provider":"deepseek","DeepSeek":{"Provider":"custom","BaseUrl":"https://example.org","Model":"vision","Protocol":"chat"}}""");
         Assert(store.Load(out warning) == new Preferences() && warning != null, "provider mismatch");
         store.Save(new Preferences { TextSize=400, TranslateShortcut="Ctrl+Alt+R" });
@@ -289,11 +300,11 @@ internal static partial class Program
         Console.WriteLine("PASS 20 reads, 10 switches, cancellation, stale results, cached lesson and independent retries");
     }
 
-    private static void CheckSampleButton(string dir)
+    private static void CheckSampleButton(string dir, bool wrong=false)
     {
-        using var client = ApiChecks.SampleClient(SettingsWindow.SampleImage("ja"));
+        using var client = ApiChecks.SampleClient(SettingsWindow.SampleImage("ja","3267"),wrong);
         var dialog = new SettingsWindow(new Preferences { Provider = "deepseek", Theme = "light", Language = "ja" },
-            (_, _, _) => throw new Exception("test cannot save"), _ => false, client);
+            (_, _, _) => throw new Exception("test cannot save"), _ => false, client) { SampleCode=()=>"3267" };
         File.WriteAllBytes(Path.Combine(dir, "deepseek-setup.png"), Render((FrameworkElement)dialog.Content,522,695));
         var frame = new DispatcherFrame();
         var check = dialog.Dispatcher.InvokeAsync(async () =>
@@ -301,9 +312,15 @@ internal static partial class Program
             try
             {
                 dialog.Secret.Password = "settings-test";
+                dialog.Model.Text="";
+                dialog.Fetch.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                for (int i=0; i<250 && !dialog.Save.IsEnabled; i++) await Task.Delay(20);
+                Assert(dialog.Models.Items.Count==2 && dialog.Model.Text=="","filter models without auto-select");
+                dialog.Models.SelectedIndex=1;
+                Assert(dialog.Model.Text=="deepseek-flash","choose model");
                 dialog.Test.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 for (int i = 0; i < 250 && !dialog.Save.IsEnabled; i++) await Task.Delay(20);
-                Assert(dialog.Save.IsEnabled && dialog.TestMessage.Text.Contains("今天是晴天。"), "sample request via settings");
+                Assert(dialog.Save.IsEnabled && dialog.TestMessage.Text.Contains(wrong ? "未通过图片识别" : "晴天时为3267日元。"), "sample request via settings");
                 dialog.Chat.IsChecked = true;
                 Assert(dialog.TestMessage.Visibility == Visibility.Collapsed && dialog.TestMessage.Text == "", "clear stale test result");
             }
@@ -312,7 +329,8 @@ internal static partial class Program
         Dispatcher.PushFrame(frame);
         check.Task.Unwrap().GetAwaiter().GetResult();
         dialog.Close();
-        Console.WriteLine("PASS DeepSeek settings button, built-in image, mock HTTP and protocol change");
+        if (!wrong) CheckSampleButton(dir,true);
+        else Console.WriteLine("PASS API model selection, valid and incorrect sample codes, mock HTTP and protocol change");
     }
 
     private static void Preview()
@@ -425,16 +443,29 @@ internal static partial class Program
         Assert(dialog.Status.Text.Contains("适配程序"), "custom CLI requires executable");
         dialog.Agents.SelectedValue="codex";
         dialog.Api.IsChecked = true;
-        dialog.OpenAI.IsChecked = true;
+        dialog.AddProfile.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        dialog.BaseAddress.Text="https://api.openai.com/v1";
+        dialog.Model.Text="gpt-4.1-mini";
+        Assert(dialog.Automatic.IsChecked==true && dialog.EndpointText.Text.EndsWith("/responses"),"auto protocol");
         Page("api");
         dialog.Save.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         Assert(dialog.Status.Text.Contains("密钥"), "empty API key");
         dialog.Secret.Password = "test-openai";
-        dialog.DeepSeek.IsChecked = true;
+        dialog.Profiles.SelectedValue="deepseek";
         Assert(dialog.Secret.Password.Length == 0 && dialog.Forget.Visibility == Visibility.Visible
-            && dialog.BaseAddress.IsReadOnly && dialog.Model.Text == "deepseek-flash"
+            && !dialog.BaseAddress.IsReadOnly && dialog.Model.Text == "deepseek-flash"
             && dialog.EndpointText.Text.EndsWith("https://api.deepseek.com/responses"), "deepseek preset");
         Page("deepseek");
+        dialog.ApiAdvanced.IsExpanded=true;
+        Page("api-advanced");
+        dialog.ApiAdvanced.IsExpanded=false;
+        dialog.BaseAddress.Text="https://api.deepseek.com.example/v1";
+        Assert(dialog.KeyHint.Text.Contains("另存") && dialog.Forget.Visibility==Visibility.Collapsed,"fork changed destination");
+        dialog.Secret.Password="test-new";
+        dialog.Save.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Assert(saved?.Active?.IsNamed==true && saved.For("deepseek").BaseUrl=="https://api.deepseek.com"
+            && saved.Active.CredentialTarget!="ScreenLingo/DeepSeek","keep original after changing URL");
+        dialog.BaseAddress.Text="https://api.deepseek.com";
         dialog.Chat.IsChecked = true;
         dialog.Save.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         Assert(saved?.HasBasics == true && saved.Active?.Protocol == "chat" && saved.Provider == "deepseek" && typed == null && !forget
@@ -442,7 +473,7 @@ internal static partial class Program
         dialog.Forget.IsChecked = true;
         dialog.Save.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         Assert(forget && typed == null && saved?.Provider == "deepseek" && !dialog.Test.IsEnabled, "scoped removal");
-        dialog.Custom.IsChecked = true;
+        dialog.AddProfile.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         Assert(!dialog.BaseAddress.IsReadOnly && !dialog.Secret.IsEnabled && dialog.Test.IsEnabled, "custom empty");
         dialog.BaseAddress.Text = "https://example.org/v1/";
         dialog.Model.Text = "vendor/vision";
