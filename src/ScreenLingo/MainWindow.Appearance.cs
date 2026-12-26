@@ -81,6 +81,7 @@ public partial class MainWindow
     private void CompactChanged(object sender, RoutedEventArgs e)
     {
         ApplyReadingWindow();
+        AnimateSwitch(Compact);
         Refresh();
     }
 

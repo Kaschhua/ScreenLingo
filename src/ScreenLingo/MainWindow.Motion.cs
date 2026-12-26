@@ -20,6 +20,13 @@ public partial class MainWindow
     private void SetupReadingMotion()
     {
         PositionPill(false);
+        var press = new ScaleTransform();
+        Go.RenderTransform = press;
+        var pressed = System.ComponentModel.DependencyPropertyDescriptor.FromProperty(
+            Button.IsPressedProperty, typeof(Button));
+        void OnPressChanged(object? sender, EventArgs e) => Motion.Press(press, Go.IsPressed);
+        pressed.AddValueChanged(Go, OnPressChanged);
+        Closed += (_, _) => pressed.RemoveValueChanged(Go, OnPressChanged);
         var brush = Shimmer.Background.Clone();
         brush.RelativeTransform = _sweep;
         Shimmer.Background = brush;
@@ -39,11 +46,11 @@ public partial class MainWindow
         if (animate) Motion.Slide(ModePill, (old-target)*ModePill.ActualWidth);
     }
 
-    private void AnimatePin()
+    private void AnimateSwitch(System.Windows.Controls.Primitives.ToggleButton toggle)
     {
-        if (!FixArea.IsLoaded || !Motion.Enabled) return;
-        if (FixArea.Template?.FindName("Thumb",FixArea) is FrameworkElement thumb)
-            Motion.Slide(thumb, IsFixed ? -15 : 15);
+        if (!toggle.IsLoaded || !Motion.Enabled) return;
+        if (toggle.Template?.FindName("Thumb",toggle) is FrameworkElement thumb)
+            Motion.Slide(thumb, toggle.IsChecked == true ? -15 : 15);
     }
 
     private void ShowActivity(bool busy)

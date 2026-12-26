@@ -101,7 +101,7 @@ public partial class MainWindow : Window
     private void SelectionModeChanged(object sender, RoutedEventArgs e)
     {
         if (!IsInitialized) return;
-        AnimatePin();
+        AnimateSwitch(FixArea);
         _captureError = null;
         if (IsFixed) RestoreFrame();
         else _frame?.Hide();

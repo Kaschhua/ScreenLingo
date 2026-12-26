@@ -49,26 +49,28 @@ internal static class Palette
             brush.Freeze();
             window.Resources[key] = brush;
         }
-        Set("Canvas", "#EDF1FC", "#14182E");
-        Set("Surface", "#FFFFFF", "#242A48");
-        Set("Ink", "#22294E", "#F2F3FF");
-        Set("Muted", "#525E82", "#B3BFE3");
+        Set("Canvas", "#F4F5F8", "#101114");
+        Set("Surface", "#FFFFFF", "#1D1F24");
+        Set("Ink", "#16191F", "#F6F7FB");
+        Set("Muted", "#586170", "#B8BFCC");
         Set("MistMuted", "#34405B", "#D8E4FF");
         Set("MistEdge", "#A4FFFFFF", "#61CFDFFF");
-        Set("Accent", "#5049BA", "#B9B4FF");
-        Set("Primary", "#4B47BB", "#C1BAFA");
-        Set("OnPrimary", "#FFFFFF", "#231D54");
-        Set("Soft", "#E8EBFF", "#333961");
-        Set("Field", "#DBE0F7", "#10142B");
-        Set("Line", "#D5DBEE", "#384264");
-        Set("Footer", "#E6EBFA", "#1C213E");
-        Set("SelectedEdge", "#A9A5EB", "#837BC8");
+        Set("Accent", "#0062CC", "#72B6FF");
+        Set("Primary", "#0867DA", "#86C0FF");
+        Set("OnPrimary", "#FFFFFF", "#061B33");
+        Set("Soft", "#F1F6FC", "#242F3D");
+        Set("Field", "#E4E7ED", "#0D0E11");
+        Set("Line", "#E3E6EC", "#32353C");
+        Set("Footer", "#F4F5F8", "#101114");
+        Set("SelectedEdge", "#B4D4FA", "#416891");
+        Set("SwitchOn", "#20A75A", "#30C96B");
+        Set("SwitchOff", "#B9BFC9", "#585B64");
         Set("Star", "#995808", "#FFCF73");
-        Set("Haze", "#A198FF", "#665CBC");
+        Set("Haze", "#82C1FF", "#2463AC");
         Set("Warning", "#FFF3E6", "#49311F");
         Set("WarningText", "#87401A", "#FFCD99");
         Set("InputBorder", "#A0ABCC", "#66759B");
-        Set("Hover", "#13544DC4", "#20B9B4FF");
+        Set("Hover", "#120071EE", "#2063ADFF");
         nint handle = new WindowInteropHelper(window).Handle;
         if (handle != 0)
         {
