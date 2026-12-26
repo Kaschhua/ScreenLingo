@@ -15,33 +15,33 @@ internal partial class ReadingEditor : Window
         InitializeComponent();
         Palette.Apply(this,theme,darkGlass);
         SourceInitialized += (_,_) => Palette.Apply(this,theme,darkGlass);
-        Loaded += (_,_) => { WindowPlacement.EnsureVisible(this); BookTitle.Focus(); };
+        Loaded += (_,_) => { WindowPlacement.EnsureVisible(this); Notes.Focus(); };
         Notes.TextChanged += (_,_) => UpdateHint();
-        BookTitle.Text=data.Title;
-        Notes.Text=data.Notes;
-        UseBackground.IsChecked=data.Enabled || data.Title.Length==0;
+        Notes.Text=data.Text;
+        UseBackground.IsChecked=data.Enabled || data.Text.Length==0;
         UpdateHint();
     }
 
     private void UpdateHint()
     {
-        Count.Text=$"{Notes.Text.Length} / 500";
+        Count.Text=$"{Notes.Text.ReplaceLineEndings("\n").Length} / {ReadingBackground.Limit}";
         Hint.Visibility=Notes.Text.Length==0 ? Visibility.Visible : Visibility.Collapsed;
+        Error.Visibility=Visibility.Collapsed;
     }
 
     private void ResetDraft(object sender,RoutedEventArgs e)
     {
-        BookTitle.Clear();
         Notes.Clear();
         UseBackground.IsChecked=true;
         Error.Visibility=Visibility.Collapsed;
-        BookTitle.Focus();
+        Notes.Focus();
     }
 
     private void SaveDraft(object sender,RoutedEventArgs e)
     {
-        var data=new ReadingBackground(BookTitle.Text,Notes.Text,UseBackground.IsChecked==true).Normalize();
-        var problem=data.Title.Length==0 && data.Notes.Length>0 ? "请填写作品名称，或清空说明。" : _save(data);
+        string text = Notes.Text.ReplaceLineEndings("\n").Trim();
+        var problem = text.Length>ReadingBackground.Limit ? $"请将阅读背景缩短到 {ReadingBackground.Limit} 个字符以内。" :
+            _save(new ReadingBackground(text,UseBackground.IsChecked==true).Normalize());
         if (problem==null) { DialogResult=true; return; }
         Error.Text=problem;
         Error.Visibility=Visibility.Visible;

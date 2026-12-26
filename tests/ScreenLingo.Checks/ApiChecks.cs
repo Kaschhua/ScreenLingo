@@ -72,7 +72,7 @@ internal static partial class ApiChecks
     {
         bool chat = profile.Protocol == "chat" || profile.Protocol=="auto" && profile.BaseUrl.Contains("gateway.example.org");
         bool openAi = profile.BaseUrl=="https://api.openai.com/v1";
-        string prefix=ModelOutput.BackgroundPrefix(new("云海来信","备注：雨\n伞",profile.Protocol=="auto"));
+        string prefix=ModelOutput.BackgroundPrefix(new("云海来信\n备注：雨\n伞",profile.Protocol=="auto"));
         string endpoint = profile.BaseUrl + (chat ? "/chat/completions" : "/responses");
         int calls = 0;
         var handler = new Handler(async (request, ct) =>

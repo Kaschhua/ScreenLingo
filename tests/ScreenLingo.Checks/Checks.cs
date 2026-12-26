@@ -90,12 +90,12 @@ internal static partial class Program
     {
         var agent = new AgentCli("custom", Path.Combine(AppContext.BaseDirectory,"ScreenLingo.Checks.exe"));
         var store = new PreferenceStore(Path.GetFullPath("artifacts/checks/agent-settings.json"));
-        store.Save(new Preferences { Agent=agent, LastApi="openai", Reading=new("云海来信","译名 Alpha-123",true) });
+        store.Save(new Preferences { Agent=agent, LastApi="openai", Reading=new("云海来信\n译名 Alpha-123",true) });
         var restored = store.Load(out var warning);
         Assert(warning == null && restored.Agent == agent && restored.LastApi=="openai", "remember both provider choices");
-        Assert(restored.Reading.Enabled && restored.Reading.Title=="云海来信" &&
+        Assert(restored.Reading.Enabled && restored.Reading.Summary=="云海来信" &&
             ModelOutput.BackgroundPrefix(restored.Reading with {Enabled=false})=="" &&
-            ModelOutput.BackgroundPrefix(new(" ","notes",true))=="", "persist and disable background");
+            ModelOutput.BackgroundPrefix(new("  \n ",true))=="", "persist and disable background");
         var original=new FakeEngine();
         var neutral=new FakeEngine();
         var next=new FakeEngine();
@@ -165,6 +165,13 @@ internal static partial class Program
         string folder = Directory.CreateDirectory(Path.Combine("artifacts","checks")).FullName;
         string path = Path.Combine(folder, "test-preferences.json");
         var store = new PreferenceStore(path);
+        File.WriteAllText(path, """{"Reading":{"Title":"旧标题","Notes":"指定译名","Enabled":true}}""");
+        var old=store.Load(out var problem);
+        Assert(problem==null && old.Reading==new ReadingBackground("旧标题\n指定译名",true),"legacy title and notes");
+        store.Save(old);
+        Assert(store.Load(out _).Reading==old.Reading,"migration is stable");
+        File.WriteAllText(path, """{"Reading":{"Title":"旧标题","Notes":"补充说明","Enabled":false}}""");
+        Assert(store.Load(out _).Reading==new ReadingBackground("旧标题\n补充说明",false),"disabled stays disabled");
         var settings = new Preferences { Provider="openai", Theme="dark", FrameStyle="bookmark", TextSize=25,
             Study=true, FixedSelection=true, HasBasics=true, Topmost=false, ShowReadings=false, Language="ja",
             FoldMasteredWords=true, FoldMasteredGrammar=true, CompactMode=true,
@@ -569,10 +576,18 @@ internal static partial class Program
         File.WriteAllBytes(Path.Combine(dir, "learning-small.png"), Render((FrameworkElement)restored.Content,402,427));
         restored.Close();
         CheckSampleButton(dir);
-        var reading = new ReadingEditor(new("云海来信","主人公和收信人是青梅竹马。小凪统一译作「小凪」。",true),"light",false,_=>"模拟保存");
-        File.WriteAllBytes(Path.Combine(dir,"reading-editor.png"),Render((FrameworkElement)reading.Content,404,401));
+        ReadingBackground? draft=null;
+        var reading = new ReadingEditor(new(),"dark",false,value=>{ draft=value; return "模拟保存"; });
+        File.WriteAllBytes(Path.Combine(dir,"reading-editor.png"),Render((FrameworkElement)reading.Content,404,357));
+        reading.Notes.Text="这是一篇研究睡眠与记忆关系的论文。";
+        reading.Save.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Assert(draft?.Enabled==true && ModelOutput.BackgroundPrefix(draft).Contains("睡眠与记忆"),"freeform background");
+        reading.Notes.Text=new string('a',601);
+        reading.Save.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Assert(reading.Error.Text.Contains("600") && draft!.Text.Contains("睡眠"),"overlong input preserves draft");
         reading.ClearDraft.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-        Assert(reading.BookTitle.Text=="" && reading.Notes.Text=="","clear draft");
+        reading.Save.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Assert(reading.Notes.Text=="" && draft==new ReadingBackground(),"clear draft");
         reading.Close();
         CheckParagraphView(dir);
         w.Quick.IsChecked = true;

@@ -340,11 +340,11 @@ internal static partial class Program
                     w.ToggleGlass.IsVisible && engine.Requests==3,"live light with folded result");
                 Console.WriteLine("PASS compact height, top edge, pending lesson, reuse, auto-expand and Esc");
                 var title="云海来信 · 第一章 在初夏的雨中相遇";
-                Assert(w.SaveReading(new(title,"备注",true))==null,"save context");
+                Assert(w.SaveReading(new(title+"\n备注",true))==null,"save context");
                 await Task.Delay(150);
                 Assert(w.ReadingButton.IsVisible && w.ReadingButton.ActualWidth>45 && w.ReadingTitle.ActualWidth>12 &&
                     w.ReadingButton.ToolTip.ToString()!.Contains(title) && !w.Scroll.IsVisible && engine.Requests==3,"compact title and folded state");
-                Assert(w.SaveReading(new(title,"备注",false))==null && w.ReadingButton.ToolTip.ToString()!.Contains("已停用"),"disable context");
+                Assert(w.SaveReading(new(title+"\n备注",false))==null && w.ReadingButton.ToolTip.ToString()!.Contains("已停用"),"disable context");
                 Assert(w.SaveReading(new())==null && w.ReadingTitle.Text=="阅读背景","clear context");
             }
             catch (Exception ex) { error=ex; }
@@ -433,7 +433,7 @@ internal static partial class Program
         w.Compact.IsChecked = true;
         w.ToggleGlass.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         Save("night-glass-compact",374,793);
-        Assert(w.SaveReading(new("云海来信","",true))==null,"title only");
+        Assert(w.SaveReading(new("财经新闻",true))==null,"freeform context");
         Save("reading-title",374,240);
         w.SaveReading(new());
         // Restore the injected fake before any further test translation.

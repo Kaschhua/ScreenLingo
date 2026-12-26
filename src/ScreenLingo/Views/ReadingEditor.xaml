@@ -1,7 +1,7 @@
 <Window x:Class="ScreenLingo.Views.ReadingEditor" x:ClassModifier="internal"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="译读 · 阅读背景" Width="420" Height="440" MinWidth="350" MinHeight="290"
+        Title="译读 · 阅读背景" Width="420" Height="396" MinWidth="350" MinHeight="290"
         ShowInTaskbar="False" WindowStartupLocation="CenterOwner"
         Background="{DynamicResource Canvas}" Foreground="{DynamicResource Ink}"
         FontFamily="Segoe UI, Microsoft YaHei UI" FontSize="14" UseLayoutRounding="True">
@@ -27,21 +27,18 @@
                 <DockPanel>
                     <CheckBox x:Name="UseBackground" DockPanel.Dock="Right" Content="启用背景" Cursor="Hand"
                               Foreground="{DynamicResource Accent}" VerticalAlignment="Center" VerticalContentAlignment="Center"/>
-                    <TextBlock Text="阅读背景" FontSize="18" FontWeight="SemiBold"/>
+                    <TextBlock Text="阅读背景（可选）" FontSize="18" FontWeight="SemiBold"/>
                 </DockPanel>
-                <TextBlock Text="作品名称" FontWeight="SemiBold" Margin="0,16,0,5"/>
-                <TextBox x:Name="BookTitle" MaxLength="80" AutomationProperties.Name="作品名称"/>
-                <DockPanel Margin="0,12,0,5">
-                    <TextBlock x:Name="Count" DockPanel.Dock="Right" Style="{StaticResource Note}"/>
-                    <TextBlock Text="补充说明（可选）" FontWeight="SemiBold"/>
-                </DockPanel>
+                <TextBlock Style="{StaticResource Note}" Margin="0,6,0,12"
+                           Text="阅读背景仅用于帮助 AI 更好地理解原文，提高翻译质量。&#10;留空也可以正常翻译。"/>
                 <Grid>
-                    <TextBox x:Name="Notes" Height="106" MaxLength="500" AcceptsReturn="True" TextWrapping="Wrap"
-                             VerticalScrollBarVisibility="Auto" VerticalContentAlignment="Top" AutomationProperties.Name="补充说明"/>
+                    <TextBox x:Name="Notes" Height="116" AcceptsReturn="True" TextWrapping="Wrap"
+                             VerticalScrollBarVisibility="Auto" VerticalContentAlignment="Top" AutomationProperties.Name="阅读背景（可选）"/>
                     <TextBlock x:Name="Hint" Style="{StaticResource Note}" Margin="10,8" IsHitTestVisible="False"
-                               Text="可填写角色关系、指定译名或说话风格。"/>
+                               Text="简单描述你正在读的内容，例如&#10;•  关于日本央行利率政策的新闻报道&#10;•  研究睡眠与记忆关系的论文&#10;•  游戏中两位老朋友的对话"/>
                 </Grid>
-                <TextBlock Style="{StaticResource Note}" Margin="0,12,0,0" Text="内容保存在本机。启用后，从下一次新截图起，作品名称和说明会随翻译和讲解请求发送给所选服务。"/>
+                <TextBlock x:Name="Count" HorizontalAlignment="Right" Margin="0,3,0,0" Style="{StaticResource Note}"/>
+                <TextBlock Style="{StaticResource Note}" Margin="0,3,0,0" Text="背景保存在本机，从下一次新截图开始生效。&#10;启用后，背景会随翻译和讲解请求发送给所选服务。"/>
             </StackPanel>
         </ScrollViewer>
       </DockPanel>

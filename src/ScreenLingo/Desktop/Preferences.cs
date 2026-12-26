@@ -165,6 +165,14 @@ internal sealed class PreferenceStore(string path, string? legacyPath = null)
             using var saved = JsonDocument.Parse(json);
             var root = saved.RootElement;
             if (root.ValueKind != JsonValueKind.Object) throw new JsonException();
+            // M3.18 stored a required title and optional notes. Preserve both lines and the opt-in.
+            if (root.TryGetProperty("Reading",out var reading) && reading.ValueKind == JsonValueKind.Object &&
+                !reading.TryGetProperty("Text",out _))
+            {
+                string Part(string key) => reading.TryGetProperty(key,out var part) && part.ValueKind == JsonValueKind.String
+                    ? part.GetString()!.Trim() : "";
+                options = options with { Reading = new(Part("Title") + "\n" + Part("Notes"), options.Reading.Enabled) };
+            }
             if (root.TryGetProperty("FloatingCards", out var cards) && cards.ValueKind == JsonValueKind.True)
                 options = options with { Theme = "glass" };
             else if (options.Theme == "system")

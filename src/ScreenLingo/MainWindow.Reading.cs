@@ -11,15 +11,15 @@ public partial class MainWindow
     private void RefreshReadingButton()
     {
         var data = _prefs.Reading;
-        bool configured = data.Title.Length > 0;
+        bool configured = data.Text.Length > 0;
         ReadingButton.Visibility = ReaderPage.Visibility;
-        ReadingTitle.Text = configured ? data.Title : "阅读背景";
+        ReadingTitle.Text = configured ? data.Summary : "阅读背景";
         ReadingIcon.Data = System.Windows.Media.Geometry.Parse(!configured ? "M0,5 H10 M5,0 V10" :
             data.Enabled ? "M1,1 H9 V12 L5,9 1,12 Z" : "M2,1 V11 M7,1 V11");
         ReadingChevron.Visibility = VisibleIf(configured);
         ReadingButton.SetResourceReference(ForegroundProperty, configured && !data.Enabled ? "Muted" : "Accent");
         ReadingButton.ToolTip = !configured ? "添加阅读背景" :
-            $"阅读背景 · {(data.Enabled ? "已启用" : "已停用")}\n{data.Title}";
+            $"阅读背景 · {(data.Enabled ? "已启用" : "已停用")}\n{data.Summary}";
     }
 
     private void EditReading(object sender, RoutedEventArgs e)
