@@ -3,6 +3,8 @@
 .vs/
 .work/
 artifacts/
+# Local promotional media is backed up separately from application source.
+/yidu-reel/
 *.user
 *.suo
 *.log

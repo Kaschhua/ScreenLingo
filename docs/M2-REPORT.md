@@ -2,7 +2,7 @@
 
 2026-12-15 ｜ Windows x64 ｜ 0.3.0 ｜ .NET 10 Desktop Runtime
 
-[启动 M2](artifacts/ScreenLingo-M2/ScreenLingo.exe) · [完整压缩包](artifacts/ScreenLingo-M2-win-x64.zip) · [使用说明](README.md)
+启动 M2（历史发布） · 完整压缩包（历史发布） · [使用说明](../README.md)
 
 ## 本次交付
 
@@ -10,7 +10,7 @@
 
 打开「设置 → 学习偏好」选择「小白」或「具有一定基础」，点击「保存设置」。小白默认显示全部条目。具有一定基础时，模型仅把明显基础且没有特殊用法的内容标为基础，程序把它们放在独立的「基础语法」和「基础词汇」折叠栏。难以判断的内容优先显示，实际判断会随模型和上下文变化。
 
-[学习设置](artifacts/checks/learning.png) · [默认展开全部](artifacts/checks/study.png) · [折叠](artifacts/checks/learning-folded.png) · [手动展开](artifacts/checks/learning-open.png) · [深色大字号](artifacts/checks/learning-narrow.png)
+[学习设置](../artifacts/checks/learning.png) · [默认展开全部](../artifacts/checks/study.png) · [折叠](../artifacts/checks/learning-folded.png) · [手动展开](../artifacts/checks/learning-open.png) · [深色大字号](../artifacts/checks/learning-narrow.png)
 
 切换档位会按现有标记重新显示当前讲解，下次请求讲解时应用新提示词。速读调用一次，普通短段学习调用两次。例句和等级随第二次请求一起返回。调整档位、折叠和展开均无额外调用。新增输出可能增加讲解耗时和用量，未做延迟对比。
 

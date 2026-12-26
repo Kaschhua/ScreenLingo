@@ -1,5 +1,9 @@
 # 译读 · M3.12
 
+[启动本机最新版](artifacts/latest/ScreenLingo.exe) · [本机发布包](artifacts/ScreenLingo-latest-win-x64.zip) · [工程计划](docs/PLAN.md) · [版本与恢复](docs/WORKFLOW.md)
+
+发布包和测试预览保存在本机。仅克隆源代码时，请先按下方构建说明生成程序。
+
 Windows x64 屏幕选区翻译，日文和英文优先，输出简体中文。进入「设置 → 翻译服务」，先选 Agent CLI 或 API，再选择工具或服务商。新安装默认使用 Codex CLI。运行需要 .NET 10 Desktop Runtime。
 
 ## 精简模式
@@ -48,7 +52,7 @@ Windows x64 屏幕选区翻译，日文和英文优先，输出简体中文。�
 
 ## 框选与翻译
 
-1. 双击 [ScreenLingo.exe](artifacts/ScreenLingo-M3.12/ScreenLingo.exe)，将窗口放在合适的位置。使用 ZIP 时先解压整个目录，保留目录内全部文件。请先关闭旧版，一次只运行一个实例，避免热键冲突。
+1. 双击 [ScreenLingo.exe](artifacts/latest/ScreenLingo.exe)，将窗口放在合适的位置。使用 ZIP 时先解压整个目录，保留目录内全部文件。请先关闭旧版，一次只运行一个实例，避免热键冲突。
 2. 在「速读 / 学习」右侧找到「固定翻译区域」。点击文字或开关即可切换。首次使用默认关闭，从 M2.6 升级会沿用之前的选择。
 3. **关闭时**，点击「框选并翻译」或按 **Ctrl + Alt + T**，在同一块屏幕内拖出矩形，松开鼠标即发送本次选区并翻译。**Ctrl + Alt + R** 也会在松开时翻译。Esc 或右键可取消框选，保留上一条译文。
 4. **打开时**，先点「选择固定区域」或按 **Ctrl + Alt + R**，松开只固定范围并显示边框。之后点「翻译固定区域」或按 **Ctrl + Alt + T** 才截图翻译。翻页后可直接重复翻译。移动阅读器、改变缩放后请点击「重选」。
@@ -112,7 +116,7 @@ Windows x64 屏幕选区翻译，日文和英文优先，输出简体中文。�
 - **翻译服务**　可选择自动识别、日语或英语作为识别提示。点击「测试连接」只发送程序生成的样例图，不截取桌面，仍会使用所选服务的额度。测试不会自动保存配置。
 - **Codex CLI**　沿用本机登录账户，默认无需配置密钥。窗口显示检测到的程序，鼠标悬停可看完整路径。
 - **Claude Code**　选择「Agent CLI → Claude Code」。检测本机可执行文件后，可使用「测试连接」验证登录和图片翻译。程序请求关闭内置工具、技能和会话持久化。CLI 的具体行为取决于本机版本和配置。
-- **自定义 CLI**　选择可信的 .exe 适配程序。程序以当前用户权限运行，并能接触选区图片和学习文本。接入格式见 [CLI 适配说明](M3.12-REPORT.md)。
+- **自定义 CLI**　选择可信的 .exe 适配程序。程序以当前用户权限运行，并能接触选区图片和学习文本。接入格式见 [CLI 适配说明](docs/M3.12-REPORT.md)。
 - **DeepSeek**　打开「设置 → 翻译服务 → API → DeepSeek」，保留预填的 `https://api.deepseek.com`、Responses 和 `deepseek-flash`。粘贴自己的 API 密钥，点「测试连接」，看到中文样例后点「保存设置」。官方 [图像理解说明](https://api-docs.deepseek.com/zh-cn/guides/vision/) 介绍了图片输入能力。截图翻译关闭深度思考，讲解保留默认设置。
 - **OpenAI**　预填 `https://api.openai.com/v1`、Responses 和 `gpt-4.1-mini`，沿用 M1 的 OpenAI 凭据。两个官方预设均可修改模型和协议，地址只读。
 - **自定义**　填写可信的 HTTPS 基址和模型名，例如 `https://gateway.example/v1`。基址允许 ASCII 域名、端口和普通路径，不能包含密钥、查询参数或片段。是否带 `/v1` 由服务商决定。程序自动追加 `/chat/completions` 或 `/responses`，界面显示完整请求地址。只支持 Bearer 密钥、图片输入和 JSON 输出。Chat Completions 需支持 `json_object`，Responses 需支持 `json_schema`。
@@ -127,7 +131,7 @@ Windows x64 屏幕选区翻译，日文和英文优先，输出简体中文。�
 - 使用 `codex exec`、临时会话、只读沙箱和独立请求目录，忽略个人配置，关闭已知的命令、浏览器、插件和多代理等功能。非预期工具事件会中止请求。CLI 未提供可验证的统一无工具开关，不能保证所有版本都隔离一切工具，仅读取可信内容。服务端数据处理遵循使用账户的约定。
 - 程序不建翻译历史库。CLI 在当前用户的 `%LOCALAPPDATA%\ScreenLingo\Requests` 临时处理图片和结果，正常结束时清理，异常退出后在下次启动尝试回收。失败时为重试仅在内存保留本次截图，直至重选、下一次请求或退出。
 - 单次翻译原文上限 6000 字符，每次讲解上限 1500 字符。长段落可以按句讲解，单句超限请缩小选区。单次请求超时 90 秒。竖排、花体字、画面截断及特殊读音可能产生误判。受保护的画面或独占全屏可能无法截图。
-- M3.12 暂不含自动翻页、跨显示器框选与原位覆盖。版本范围和验收见 [M3.12 记录](M3.12-REPORT.md)，后续设计见 [工程计划](PLAN.md)。
+- M3.12 暂不含自动翻页、跨显示器框选与原位覆盖。版本范围和验收见 [M3.12 记录](docs/M3.12-REPORT.md)，后续设计见 [工程计划](docs/PLAN.md)。
 
 ## 排查
 
@@ -141,7 +145,8 @@ Windows x64 屏幕选区翻译，日文和英文优先，输出简体中文。�
 dotnet restore ScreenLingo.slnx -m:1
 dotnet build ScreenLingo.slnx -c Release --no-restore -m:1
 .\tests\ScreenLingo.Checks\bin\Release\net10.0-windows\ScreenLingo.Checks.exe
-dotnet publish src/ScreenLingo/ScreenLingo.csproj -r win-x64 -c Release --no-self-contained -o artifacts/ScreenLingo-M3.12 -p:DebugType=None -p:DebugSymbols=false
+dotnet publish src/ScreenLingo/ScreenLingo.csproj -r win-x64 -c Release --no-self-contained -o artifacts/latest -p:DebugType=None -p:DebugSymbols=false
+Compress-Archive -Path artifacts/latest/* -DestinationPath artifacts/ScreenLingo-latest-win-x64.zip -Force
 ```
 
 测试程序默认只做离线检查，以下为独立可选参数。
