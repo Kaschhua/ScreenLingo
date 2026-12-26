@@ -44,7 +44,8 @@ internal static class ModelOutput
         缩写、小数点不单独断句。独立的对话、选项分别列出，只有一句或一个词也用一个元素。
         source 逐字转录可见正文，日文竖排从右至左，不重复录入振假名。结合上下文准确翻译，保留人称、
         数字和说话人。zh 只写本句的自然译文，不添加序号、解释或原文。不得漏句、合并、重复或重排。
-        看不清或截断处标为 [不清]，不要补写。lang 为 ja、en、mixed 或 other。
+        看不清或截断处标为 [不清]，不要补写。lang 逐句标注原文语言，使用小写 ISO 639-1 二字母代码，
+        无二字母代码时使用 ISO 639-3 三字母代码，不附地区。多种语言且无主语言用 mixed，无法判断用 other。
         无可辨文字时 sentences 为空数组。原文超过 6000 字时只返回一项，source 和 zh 都填 [TOO_LONG]。
         """;
 
@@ -148,7 +149,7 @@ internal static class ModelOutput
             throw new TranslationException("没有识别出文字，请重新选择清晰的区域。");
         if (string.IsNullOrWhiteSpace(result.Zh))
             throw new TranslationException("没有收到译文，请重试。");
-        return result with { Lang = result.Lang is "ja" or "en" or "mixed" ? result.Lang : "other" };
+        return result with { Lang = LanguageCode.Parse(result.Lang) };
     }
 
     // Keep malformed optional enrichment from invalidating otherwise usable lessons.
@@ -215,7 +216,7 @@ internal static class ModelOutput
         var source = translation.Source;
         bool Quoted(string value) => !string.IsNullOrWhiteSpace(value) && source.Contains(value, StringComparison.Ordinal);
         var segments = ReadItems<Segment>(lesson.Segments).ToArray();
-        if (translation.Lang is "en" or "other" ||
+        if (translation.Lang is not ("ja" or "mixed") ||
             segments.Any(s => string.IsNullOrEmpty(s.Text) || s.Reading is null) ||
             string.Concat(segments.Select(s => s.Text)) != source)
             segments = [new Segment(source, "")];

@@ -16,6 +16,7 @@ internal static partial class Program
         var ui = w.Library;
         var frame = new DispatcherFrame();
         static void Click(Button button) => button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        MenuItem[] Choices() => ui.BuildLanguageMenu().Items.Cast<MenuItem>().ToArray();
         async Task Ready()
         {
             for (int i = 0; i < 200 && ui.Notice.Visibility == Visibility.Visible &&
@@ -116,8 +117,51 @@ internal static partial class Program
                 ui.Open(new StudyBook(System.IO.Path.Combine(System.IO.Path.GetTempPath(), Guid.NewGuid()+".db")));
                 for (int i = 0; i < 200 && ui.Status.Text == "正在读取…"; i++) await Task.Delay(15);
                 Assert(ui.Status.Text == "还没有收藏语法" && Equals(ui.Words.Content, "单词   0"), "empty state");
+                Assert(ui.LangFilter.Visibility == Visibility.Collapsed && Choices().Length == 0, "hide empty language filter");
                 save("library-empty", 340, 470);
                 ui.Close();
+                var folder = System.IO.Directory.CreateTempSubdirectory("ScreenLingo-Languages-");
+                try
+                {
+                    var data = new StudyBook(System.IO.Path.Combine(folder.FullName,"study.db"));
+                    data.Save(Bookmark.For(new Translation("Hello!","你好！","en"),new Word("Hello","hello","","感叹词","你好")));
+                    ui.Words.IsChecked = true;
+                    ui.Open(data);
+                    await Ready();
+                    Assert(ui.LangFilter.Visibility == Visibility.Visible && Choices().Select(i=>i.Header.ToString())
+                        .SequenceEqual(["全部语言","英语"]), "English only, no presets");
+                    ui.Close();
+                    data.Save(Bookmark.For(new Translation("Bonjour !","你好！","fr"),new Word("Bonjour","bonjour","","感叹词","你好")));
+                    data.Save(Bookmark.For(Sample,Details.Grammar[0]));
+                    ui.Open(data);
+                    await Ready();
+                    var menu = Choices();
+                    Assert(menu.Length == 3 && menu[0].InputGestureText == "2" && menu[2].InputGestureText == "1", "menu counts");
+                    menu.Single(i=>Equals(i.Tag,"fr")).RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+                    await Ready();
+                    Assert(ui.Rows.Children.OfType<Button>().Count() == 1 && ui.LangLabel.Text.Contains("法语"), "select French");
+                    ui.Points.IsChecked = true;
+                    ui.Points.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    await Ready();
+                    Assert(Choices().Select(i=>i.Header.ToString()).SequenceEqual(["全部语言","日语"]), "independent grammar");
+                    ui.Words.IsChecked = true;
+                    ui.Words.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    await Ready();
+                    Assert(Choices().Single(i=>i.IsChecked).Tag.Equals("fr"), "remember word language");
+                    Click(ui.Rows.Children.OfType<Button>().Single());
+                    await Ready();
+                    await ui.RemoveEntry(data.Browse(false,0,new(Language:"fr")).Entries.Single(),new TextBlock());
+                    await Ready();
+                    Assert(Choices().Length == 2 && Choices()[0].IsChecked && ui.Rows.Children.Count > 0, "last deletion resets filter");
+                    Click(ui.UndoButton);
+                    for (int i=0;i<200 && !ui.IsEnabled;i++) await Task.Delay(15);
+                    await Ready();
+                    Assert(Choices().Length == 3 && Choices()[0].InputGestureText == "2", "undo restores language");
+                    ui.Close();
+                    ui.Points.IsChecked = true;
+                    Console.WriteLine("PASS dynamic language menu, tabs, delete and undo");
+                }
+                finally { folder.Delete(true); }
                 Assert(w.Commit(new ScreenLingo.Desktop.Preferences { Theme="dark", Study=true, HasBasics=true }, null, false) == null, "dark theme");
                 Click(w.OpenBook);
                 await Ready();

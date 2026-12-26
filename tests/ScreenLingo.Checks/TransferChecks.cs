@@ -20,6 +20,41 @@ internal static partial class Program
         }
         try
         {
+            var french = ModelOutput.ParseTranslation("""{"source":"Bonjour !","zh":"你好！","lang":"FR-fr"}""");
+            Assert(french.Lang == "fr" && LanguageCode.Parse("eng") == "en" && LanguageCode.Parse("ko_KR") == "ko"
+                && LanguageCode.Parse("zh-Hant-TW") == "zh" && LanguageCode.Parse("yue") == "yue"
+                && LanguageCode.Parse("mixed") == "mixed" && LanguageCode.Parse("und") == "other"
+                && LanguageCode.Parse("bad-code!") == "other" && LanguageCode.Parse(null) == "other", "language tags");
+            Assert(LanguageCode.Label("fr") == "法语" && LanguageCode.Label("en") == "英语"
+                && LanguageCode.Label("ja") == "日语", "Chinese language labels");
+            var paragraph = ModelOutput.ParseTranslation("""
+                {"sentences":[{"source":"Bonjour !","zh":"你好！","lang":"fr"},
+                              {"source":"Hello!","zh":"你好！","lang":"EN-US"}]}
+                """);
+            Assert(paragraph.Lang == "mixed" && paragraph.Sentences!.Select(s => s.Lang).SequenceEqual(["fr","en"]),
+                "preserve sentence languages in a multilingual paragraph");
+            var poly = new StudyBook(FileAt("poly/study.db"));
+            var greeting = new Word("Bonjour","bonjour","","感叹词","你好");
+            poly.Save(Bookmark.For(french, greeting));
+            poly.Save(Bookmark.For(french with { Source="Bonjour, Alice !" },greeting));
+            poly.Save(Bookmark.For(french with { Source="Merci !" },new Word("Merci","merci","","感叹词","谢谢")));
+            poly.Save(Bookmark.For(Sample,Details.Words[0]));
+            foreach (var tag in new[] { "ko", "mixed", "other", "yue" })
+                poly.Save(Bookmark.For(Sample with { Lang=tag },Details.Grammar[0]));
+            var page = poly.Browse(false,0,new(Query:"does not exist",Level:2,Language:"ja"));
+            Assert(page.Matches == 0 && page.Languages.SequenceEqual([new LanguageCount("fr",2),new("ja",1)]),
+                "tab language counts independent of examples, search and filters");
+            var subset = poly.Snapshot(false,new(Language:"fr"));
+            Assert(subset.Words == 2 && subset.Grammar == 0 && subset.Examples == 3, "filtered language export");
+            var multi = poly.Snapshot();
+            Reject(() => (multi with { Items=[multi.Items[0] with { Language="bad-code" }] }).Validate());
+            StudyBook.SaveJson(FileAt("languages.json"),multi);
+            var restored = new StudyBook(FileAt("restored/study.db"));
+            restored.Import(ImportPlan.Create(restored.Snapshot(),BookArchive.Load(FileAt("languages.json")),false,false));
+            Assert(restored.Snapshot().SameData(multi) && restored.Browse(true,0).Languages.Select(x=>x.Code)
+                .SequenceEqual(["ko","mixed","other","yue"]), "language backup and restore");
+            Console.WriteLine("PASS language tags, Chinese labels, counts, export and restore");
+
             var a = new StudyBook(FileAt("a/study.db"));
             var b = new StudyBook(FileAt("b/study.db"));
             var word = Bookmark.For(Sample,Details.Words[0]);

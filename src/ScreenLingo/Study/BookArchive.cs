@@ -60,7 +60,7 @@ internal sealed record BookArchive(int Format, DateTimeOffset SavedAt, List<Arch
         foreach (var item in Items)
         {
             if (item is null) throw new InvalidDataException("备份含空条目。");
-            Require(item.Language is "ja" or "en" or "mixed" or "other" && item.Level is >= 0 and <= 2 &&
+            Require(LanguageCode.IsStored(item.Language) && item.Level is >= 0 and <= 2 &&
                 Valid(item.Name, item.Reading, item.Pos, item.Meaning, item.Memo) && Date(item.Created) &&
                 !string.IsNullOrWhiteSpace(item.Name) && item.Examples.Count > 0 &&
                 (!item.Grammar || (item.Reading == "" && item.Pos == "" && item.Meaning == "")) &&

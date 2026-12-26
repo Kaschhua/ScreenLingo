@@ -50,7 +50,7 @@ public partial class BookView : UserControl
     {
         _debounce.Stop();
         BookContent.Visibility = Visibility.Collapsed;
-        Transfer.Open(_book, Grammar, new BookFilter(Search.Text, _level - 1, Languages[_language], _order));
+        Transfer.Open(_book, Grammar, new BookFilter(Search.Text, _level - 1, SelectedLanguage, _order));
     }
 
     private void CloseTransfer()
@@ -162,11 +162,18 @@ public partial class BookView : UserControl
         bool grammar = Grammar;
         int page = _page;
         var book = _book;
-        var filter = new BookFilter(Search.Text, _level - 1, Languages[_language], _order);
+        LangFilter.IsEnabled = false;
+        var filter = new BookFilter(Search.Text, _level - 1, SelectedLanguage, _order);
         var data = await Read(() => book.Browse(grammar, page, filter));
         if (data == null) return;
         Words.Content = $"单词   {data.Words}";
         Points.Content = $"语法   {data.Grammar}";
+        if (UpdateLanguages(data))
+        {
+            _page = 0;
+            LoadPage();
+            return;
+        }
         long count = data.Matches;
         if (page > 0 && page * StudyBook.PageSize >= count)
         {
@@ -174,7 +181,7 @@ public partial class BookView : UserControl
             LoadPage();
             return;
         }
-        bool filtered = _level != 0 || _language != 0 || !string.IsNullOrWhiteSpace(filter.Query);
+        bool filtered = _level != 0 || SelectedLanguage != "" || !string.IsNullOrWhiteSpace(filter.Query);
         Matches.Visibility = filtered ? Visibility.Visible : Visibility.Collapsed;
         Matches.Text = $"符合条件的条目  {count}";
         long pages = (count + StudyBook.PageSize - 1) / StudyBook.PageSize;
@@ -235,7 +242,7 @@ public partial class BookView : UserControl
         if (items == null) return;
         var header = new StackPanel();
         header.Children.Add(Label(entry.Name, 24, "Accent", true));
-        string language = entry.Language switch { "ja" => "日语", "en" => "英语", "mixed" => "混合", _ => "其他语言" };
+        string language = LanguageCode.Label(entry.Language);
         header.Children.Add(Label(string.Join("   ·   ", new[] {entry.Reading, entry.Pos, language}.Where(s => s.Length > 0)), 14));
         header.Children.Add(Label($"{entry.Created} 收藏    ·    {items.Count} 条语境", 12, "Muted"));
         var card = new Border { Child = header, Padding = new Thickness(15,10,15,14), CornerRadius = new CornerRadius(10) };

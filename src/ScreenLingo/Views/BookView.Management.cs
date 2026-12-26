@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Linq;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
@@ -12,10 +13,15 @@ namespace ScreenLingo.Views;
 public partial class BookView
 {
     private static readonly string[] Levels = ["掌握程度", "陌生", "熟悉", "已掌握"];
-    private static readonly string[] Languages = ["", "ja", "en", "mixed", "other"];
-    private static readonly string[] LanguageLabels = ["全部语言", "日语", "英语", "混合", "其他语言"];
+    private string _wordLanguage = "", _grammarLanguage = "";
+    private string SelectedLanguage
+    {
+        get => Grammar ? _grammarLanguage : _wordLanguage;
+        set { if (Grammar) _grammarLanguage = value; else _wordLanguage = value; }
+    }
+    private LanguageCount[] _languages = [];
     private static readonly string[] Orders = ["最近收藏", "最早收藏", "例句最多"];
-    private int _level, _language, _order;
+    private int _level, _order;
     private readonly DispatcherTimer _debounce = new() { Interval = TimeSpan.FromMilliseconds(220) };
     private readonly DispatcherTimer _expiry = new() { Interval = TimeSpan.FromSeconds(10) };
     private Action? _restore;
@@ -52,11 +58,44 @@ public partial class BookView
         _debounce.Start();
     }
 
+    private bool UpdateLanguages(BookPage page)
+    {
+        long total = Grammar ? page.Grammar : page.Words;
+        _languages = total == 0 ? [] : [new("", total), ..page.Languages];
+        LangFilter.Visibility = total > 0 ? Visibility.Visible : Visibility.Collapsed;
+        bool removed = SelectedLanguage != "" && !page.Languages.Any(l => l.Code == SelectedLanguage);
+        if (removed) SelectedLanguage = "";
+        LangLabel.Text = LanguageCode.Label(SelectedLanguage);
+        LangFilter.ToolTip = LangLabel.Text;
+        LangFilter.IsEnabled = true;
+        return removed;
+    }
+
+    private void LanguageMenu(object sender, RoutedEventArgs e) => BuildLanguageMenu().IsOpen = true;
+
+    internal ContextMenu BuildLanguageMenu()
+    {
+        var popup = new ContextMenu { PlacementTarget = LangFilter, Placement = PlacementMode.Bottom, MinWidth = 168 };
+        foreach (var language in _languages)
+        {
+            var item = new MenuItem { Header = LanguageCode.Label(language.Code), IsChecked = language.Code == SelectedLanguage,
+                InputGestureText = language.Count.ToString(), Tag = language.Code };
+            item.Click += (_, _) =>
+            {
+                SelectedLanguage = language.Code;
+                _page = 0;
+                LoadPage();
+            };
+            popup.Items.Add(item);
+        }
+        return popup;
+    }
+
     private void Menu(object sender, RoutedEventArgs e)
     {
         var button = (Button)sender;
-        string[] options = button == LevelFilter ? Levels : button == LangFilter ? LanguageLabels : Orders;
-        int active = button == LevelFilter ? _level : button == LangFilter ? _language : _order;
+        string[] options = button == LevelFilter ? Levels : Orders;
+        int active = button == LevelFilter ? _level : _order;
         var popup = new ContextMenu { PlacementTarget = button, Placement = PlacementMode.Bottom };
         for (int i = 0; i < options.Length; i++)
         {
@@ -65,7 +104,6 @@ public partial class BookView
             item.Click += (_, _) =>
             {
                 if (button == LevelFilter) _level = index;
-                else if (button == LangFilter) _language = index;
                 else _order = index;
                 button.Content = options[index] + " ▾";
                 _page = 0;
@@ -78,10 +116,11 @@ public partial class BookView
 
     private void Reset(object sender, RoutedEventArgs e)
     {
-        _page = _order = _level = _language = 0;
+        _page = _order = _level = 0;
+        _wordLanguage = _grammarLanguage = "";
         Search.Clear();
         LevelFilter.Content = Levels[0] + " ▾";
-        LangFilter.Content = LanguageLabels[0] + " ▾";
+        LangLabel.Text = LanguageCode.Label("");
         Sort.Content = Orders[0] + " ▾";
         LoadPage();
     }

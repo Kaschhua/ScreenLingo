@@ -54,9 +54,14 @@
                                Text="搜索词条、读音、例句或笔记" Style="{StaticResource Note}"/>
                 </Grid>
             </DockPanel>
-            <UniformGrid Columns="3">
+            <UniformGrid Rows="1">
                 <Button x:Name="LevelFilter" Click="Menu" Style="{StaticResource Flat}" Padding="3,6" Content="掌握程度 ▾"/>
-                <Button x:Name="LangFilter" Click="Menu" Style="{StaticResource Flat}" Padding="3,6" Content="全部语言 ▾"/>
+                <Button x:Name="LangFilter" Click="LanguageMenu" Style="{StaticResource Flat}" Padding="3,6" Visibility="Collapsed">
+                    <DockPanel>
+                        <TextBlock DockPanel.Dock="Right" Text=" ▾"/>
+                        <TextBlock x:Name="LangLabel" TextTrimming="CharacterEllipsis" Text="全部语言"/>
+                    </DockPanel>
+                </Button>
                 <Button x:Name="Sort" Click="Menu" Style="{StaticResource Flat}" Padding="3,6" Content="最近收藏 ▾"/>
             </UniformGrid>
             <TextBlock x:Name="Matches" Style="{StaticResource Note}" Margin="10,4,0,0" Visibility="Collapsed"/>

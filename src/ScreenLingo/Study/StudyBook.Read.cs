@@ -8,7 +8,11 @@ internal sealed record Entry(long Id, bool Grammar, string Name, string Language
     string Pos, string Summary, long Count, string Created, string Key, int Level, string Memo);
 internal sealed record Context(string Original, string Translation, string Fragment, string Note,
     string Pattern, string Example, string ExampleZh, string Created);
-internal sealed record BookPage(long Words, long Grammar, List<Entry> Entries, long Matches = 0);
+internal sealed record LanguageCount(string Code, long Count);
+internal sealed record BookPage(long Words, long Grammar, List<Entry> Entries, long Matches = 0)
+{
+    internal IReadOnlyList<LanguageCount> Languages { get; init; } = [];
+}
 internal sealed record BookFilter(string Query = "", int Level = -1, string Language = "", int Order = 0);
 
 internal sealed partial class StudyBook
@@ -34,6 +38,14 @@ internal sealed partial class StudyBook
         cmd.CommandText = "SELECT count(*) FROM Grammar";
         long points = (long)cmd.ExecuteScalar()!;
         string table = grammar ? "Grammar" : "Vocabulary";
+        // Count entries across the whole tab, independent of pagination, search and example count.
+        List<LanguageCount> languages = [];
+        if (page.HasValue)
+        {
+            cmd.CommandText = $"SELECT Language, COUNT(*) FROM {table} GROUP BY Language ORDER BY COUNT(*) DESC, Language";
+            using var counts = cmd.ExecuteReader();
+            while (counts.Read()) languages.Add(new(counts.GetString(0), counts.GetInt64(1)));
+        }
         string fields = grammar
             ? "Canonical, '', '', (SELECT Note FROM GrammarExamples WHERE EntryId=t.Id ORDER BY CreatedAt DESC, Id DESC LIMIT 1)"
             : "Lemma, Reading, Pos, Meaning";
@@ -69,7 +81,7 @@ internal sealed partial class StudyBook
             entries.Add(new(rows.GetInt64(0), grammar, rows.GetString(2), rows.GetString(1),
                 rows.GetString(3), rows.GetString(4), rows.GetString(5), rows.GetInt64(6), rows.GetString(7),
                 rows.GetString(8), rows.GetInt32(9), rows.GetString(10)));
-        return new(words, points, entries, matches);
+        return new BookPage(words, points, entries, matches) { Languages = languages };
     }
 
     internal List<Context> Examples(Entry entry)
