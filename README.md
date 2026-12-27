@@ -1,10 +1,12 @@
 # 译读 · ScreenLingo
 
-[启动本机最新版](artifacts/latest/ScreenLingo.exe) · [本机发布包](artifacts/ScreenLingo-latest-win-x64.zip) · [工程计划](docs/PLAN.md) · [版本与恢复](docs/WORKFLOW.md)
+[快速开始](packaging/快速开始.txt) · [工程计划](docs/PLAN.md) · [版本与恢复](docs/WORKFLOW.md)
 
-发布包和测试预览保存在本机。仅克隆源代码时，请先按下方构建说明生成程序。
+当前仅支持 Windows x64。框选屏幕内容即可翻译为简体中文，优先支持日文和英文。
 
-当前仅支持 Windows x64。框选屏幕内容即可翻译为简体中文，优先支持日文和英文。进入「设置 → 翻译服务」选择 Agent CLI 或 API。新安装默认使用 Codex CLI。运行需要 .NET 10 Desktop Runtime。
+**使用免安装包**　右键点击 `ScreenLingo-latest-win-x64.zip`，选择「全部解压」，打开 `ScreenLingo` 文件夹并双击 `ScreenLingo.exe`。保留同目录的 DLL。已包含 .NET 10 桌面运行时、SQLite 和玻璃组件。请在「设置 → 翻译服务」配置可读图的 API 或已安装并登录的 Agent CLI。压缩包不含第三方 CLI、密钥或模型额度。
+
+GitHub 的「Download ZIP」仅包含源代码。从源码运行请参考下方「重新构建与检查」。应用压缩包由发布脚本单独生成。
 
 「设置 → 关于」显示应用版本、GitHub 项目主页和问题反馈入口。提交公开反馈前请移除个人信息和 API 密钥。
 
@@ -70,7 +72,7 @@
 
 ## 框选与翻译
 
-1. 双击 [ScreenLingo.exe](artifacts/latest/ScreenLingo.exe)，将窗口放在合适的位置。使用 ZIP 时先解压整个目录，保留目录内全部文件。请先关闭旧版，一次只运行一个实例，避免热键冲突。
+1. 双击解压后的 `ScreenLingo.exe`，将窗口放在合适的位置。请先关闭旧版，一次只运行一个实例，避免热键冲突。
 2. 在「速读 / 学习」右侧找到「固定翻译区域」。点击文字或开关即可切换。首次使用默认关闭，从 M2.6 升级会沿用之前的选择。
 3. **关闭时**，点击「框选并翻译」或按 **Ctrl + Alt + T**，在同一块屏幕内拖出矩形，松开鼠标即发送本次选区并翻译。**Ctrl + Alt + R** 也会在松开时翻译。Esc 或右键可取消框选，保留上一条译文。
 4. **打开时**，先点「选择固定区域」或按 **Ctrl + Alt + R**，松开只固定范围并显示边框。之后点「翻译固定区域」或按 **Ctrl + Alt + T** 才截图翻译。翻页后可直接重复翻译。移动阅读器、改变缩放后请点击「重选」。
@@ -149,7 +151,7 @@
 - 使用 `codex exec`、临时会话、只读沙箱和独立请求目录，忽略个人配置，关闭已知的命令、浏览器、插件和多代理等功能。非预期工具事件会中止请求。CLI 未提供可验证的统一无工具开关，不能保证所有版本都隔离一切工具，仅读取可信内容。服务端数据处理遵循使用账户的约定。
 - 程序不建翻译历史库。CLI 在当前用户的 `%LOCALAPPDATA%\ScreenLingo\Requests` 临时处理图片和结果，正常结束时清理，异常退出后在下次启动尝试回收。失败时为重试仅在内存保留本次截图，直至重选、下一次请求或退出。
 - 单次翻译原文上限 6000 字符，每次讲解上限 1500 字符。长段落可以按句讲解，单句超限请缩小选区。单次请求超时 90 秒。竖排、花体字、画面截断及特殊读音可能产生误判。受保护的画面或独占全屏可能无法截图。
-- M4.0.2 暂不含自动翻页、跨显示器框选与原位覆盖。版本范围和验收见 [M4.0.2 记录](docs/M4.0.2-REPORT.md)，后续设计见 [工程计划](docs/PLAN.md)。
+- M4.0.3 暂不含自动翻页、跨显示器框选与原位覆盖。版本范围和验收见 [M4.0.3 记录](docs/M4.0.3-REPORT.md)，后续设计见 [工程计划](docs/PLAN.md)。
 
 ## 排查
 
@@ -163,9 +165,10 @@
 dotnet restore ScreenLingo.slnx -m:1
 dotnet build ScreenLingo.slnx -c Release --no-restore -m:1
 .\tests\ScreenLingo.Checks\bin\Release\net10.0-windows\ScreenLingo.Checks.exe
-dotnet publish src/ScreenLingo/ScreenLingo.csproj -r win-x64 -c Release --no-self-contained -o artifacts/latest -p:DebugType=None -p:DebugSymbols=false
-Compress-Archive -Path artifacts/latest/* -DestinationPath artifacts/ScreenLingo-latest-win-x64.zip -Force
+.\packaging\Publish-Windows.ps1
 ```
+
+脚本在 `artifacts` 下生成经过解压验证的 ZIP 和同名 `.sha256` 校验文件。首次发布需要从 NuGet 获取运行时包，缓存齐全时可加 `-Offline`。解压后的程序支持 `--check-package` 离线自检，详见[版本与恢复](docs/WORKFLOW.md)。
 
 测试程序默认只做离线检查，以下为独立可选参数。
 

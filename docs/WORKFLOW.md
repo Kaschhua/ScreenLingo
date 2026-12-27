@@ -9,7 +9,16 @@
 
 ## 本地发布
 
-关闭已运行的译读，按 [README](../README.md) 进行构建。固定启动路径为 `artifacts/latest/ScreenLingo.exe`，压缩包为 `artifacts/ScreenLingo-latest-win-x64.zip`。仅保留当前版本。更新前检查旧依赖和说明文件，避免残留。测试预览放在 `artifacts/checks`。发布文件和测试结果不纳入 Git。
+按 [README](../README.md) 构建并执行 `packaging/Publish-Windows.ps1`。脚本从干净目录生成 `artifacts/ScreenLingo-latest-win-x64.zip` 和同名 `.sha256` 文件，校验后才替换压缩包。默认使用正常 NuGet 还原。仅在已缓存全部依赖时使用 `-Offline`，该模式跳过在线漏洞审计。测试预览放在 `artifacts/checks`。发布文件和测试结果不纳入 Git。
+
+打包不影响正在运行的实例。更新本机程序时，先退出译读，将 ZIP 解压到空目录，用其中完整的 `ScreenLingo` 目录替换 `artifacts/latest`，保留固定路径 `artifacts/latest/ScreenLingo.exe`。不要混用旧版 DLL。确认新版可启动后只保留最新版。第三方许可放在包内 `Notices` 目录。
+
+独立复查时，在解压后的程序目录运行以下命令。退出码 0 表示通过，10、11、12、13 分别对应进程架构、WPF 渲染、玻璃组件和 SQLite 检查。脚本还会检查宿主日志，确认基础库与 WPF 均从自包含程序加载。
+
+```powershell
+$check = Start-Process -FilePath .\ScreenLingo.exe -ArgumentList '--check-package' -WindowStyle Hidden -Wait -PassThru
+$check.ExitCode
+```
 
 Git 历史始于 M2.7（`v0.3.7`）。M3.0 至 M3.12 分别对应 `v0.4.0` 至 `v0.4.12`。M3.12 现存安装包版本信息指向 f711a70，发布时工作区的六个外观文件已补录在 d6b1ac9，故 v0.4.12 指向后者。更早的 M0 至 M2.6 只有报告，不能从当前 Git 还原各自的源码。
 
@@ -22,7 +31,7 @@ git worktree add --detach ../ScreenLingo-review v0.4.11
 
 ## 备份与换机
 
-项目仅使用本地 Git。定期在工程外创建新备份并复制到另一块磁盘。以下命令在仓库根目录执行，备份只包含已提交的分支和标签。
+尚未推送的提交只在本地。可定期在工程外创建新备份并复制到另一块磁盘。以下命令在仓库根目录执行，备份只包含已提交的分支和标签。
 
 ```powershell
 $bundle = "../ScreenLingo-$(Get-Date -Format yyyyMMdd-HHmmss).bundle"
