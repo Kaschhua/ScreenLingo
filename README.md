@@ -11,6 +11,7 @@
 
 <p align="center">
   <strong><a href="https://github.com/Kaschhua/ScreenLingo/releases/latest/download/ScreenLingo-latest-win-x64.zip">下载 Windows x64 免安装包</a></strong>
+  &nbsp; · &nbsp; <strong><a href="https://www.bilibili.com/video/BV18J2EzNEVg/">▶ B 站视频演示</a></strong>
   &nbsp; · &nbsp; <a href="https://github.com/Kaschhua/ScreenLingo/releases">版本与校验文件</a>
   &nbsp; · &nbsp; <a href="docs/GUIDE.md">使用指南</a>
   &nbsp; · &nbsp; <a href="https://github.com/Kaschhua/ScreenLingo/issues">问题反馈</a>
