@@ -42,7 +42,7 @@ internal static partial class Program
         return pixels;
     }
 
-    private static async Task CheckFrameToggle(MainWindow owner, Window reader, Region area, FakeEngine engine)
+    private static async Task CheckFrameToggle(MainWindow owner, Window reader, Region area, FakeEngine engine, bool checkFocus)
     {
         var handle = new WindowInteropHelper(reader).Handle;
         int calls = engine.Requests;
@@ -59,7 +59,8 @@ internal static partial class Program
                 Assert(pixels[y * width + x] == 0xff0000, "transparent selection interior");
             int index = visible ? painted : pixels.Length / 2;
             long xy = ((long)(bounds.Y + index / width) << 32) | (uint)(bounds.X + index % width);
-            Assert(WindowFromPoint(xy) == handle && GetForegroundWindow() == handle, "pass through border and preserve focus");
+            Assert(WindowFromPoint(xy) == handle, "pass through border");
+            if (checkFocus) Assert(GetForegroundWindow() == handle, "preserve reader focus");
             Assert(engine.Requests == calls, "no translation while toggling");
         }
         await CheckPixels(true);
@@ -67,7 +68,7 @@ internal static partial class Program
         await CheckPixels(false);
         owner.ToggleFrame.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         await CheckPixels(true);
-        Console.WriteLine("PASS physical bounds, click-through, no activation, show and hide");
+        Console.WriteLine("PASS physical bounds, click-through, show and hide" + (checkFocus ? ", focus preserved" : ""));
     }
 
     private static async Task CheckFrameAtEdge(MainWindow owner, Window reader, FakeEngine engine, Preferences settings)
@@ -93,7 +94,7 @@ internal static partial class Program
                 int beforeStyle = engine.Requests;
                 Assert(owner.Commit(settings with { FrameStyle = style }, null, false) == null &&
                     engine.Requests == beforeStyle, "live frame restyle without translation");
-                await CheckFrameToggle(owner, reader, inner, engine);
+                await CheckFrameToggle(owner, reader, inner, engine, GetForegroundWindow() == readerHandle);
                 var preview = RegionFrame.BoundsFor(inner, bounds, display.Scale);
                 int[] picture = Pixels(await ScreenCapture.GrabAsync(owner, preview, CancellationToken.None));
                 int painted = picture.Count(p => p != 0xff0000);

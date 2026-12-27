@@ -56,9 +56,24 @@ internal static partial class Program
         await Task.Delay(400);
         Assert(WindowPlacement.Capture(owner)?.Device == screen.Device, "monitor move");
         bool activated = reader.Activate();
-        for (int i = 0; i < 30 && GetForegroundWindow() != readerHandle; i++) await Task.Delay(50);
-        Assert(GetForegroundWindow() == readerHandle,
-            $"reader must be foreground (Activate={activated}, desktop has foreground={GetForegroundWindow() != 0})");
+        if (GetForegroundWindow() != readerHandle)
+        {
+            // Windows can deny activation when the test runner starts in the background.
+            // Let a real click establish focus. Never synthesize keyboard or mouse input.
+            var original = reader.Content;
+            reader.Content = new TextBlock {
+                Text = "译读 · 双屏焦点测试\n\n请点击此处一次\n随后请等待测试结束",
+                Background = System.Windows.Media.Brushes.White,
+                Padding = new Thickness(14), TextAlignment = TextAlignment.Center,
+                HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center
+            };
+            for (int i = 0; i < 300 && GetForegroundWindow() != readerHandle; i++) await Task.Delay(50);
+            reader.Content = original;
+            await Task.Delay(250);
+        }
+        bool hasFocus = GetForegroundWindow() == readerHandle;
+        if (!hasFocus)
+            Console.WriteLine($"INCOMPLETE Windows did not activate the test reader (Activate={activated}). Continuing independent checks.");
         // Deliver an app-local WM_HOTKEY, without synthesizing system keyboard events.
         const int f8 = 0x77, f9 = 0x78, mods = 7;
         var pt = reader.PointToScreen(new Point(60,45));
@@ -81,14 +96,20 @@ internal static partial class Program
         for(int i = 0; i < 30 && !picked; i++) await Task.Delay(50);
         await Task.Delay(150);
         Assert(picked && owner.AreaText.Text.Contains("100 × 80") && engine.Requests == 1, "global selection");
-        Assert(GetForegroundWindow() == readerHandle, "focus after global select");
-        await CheckFrameToggle(owner, reader, new Region((int)pt.X,(int)pt.Y,100,80), engine);
-        Console.WriteLine("PASS global selection across displays and focus restoration");
+        if (hasFocus) Assert(GetForegroundWindow() == readerHandle, "focus after global select");
+        await CheckFrameToggle(owner, reader, new Region((int)pt.X,(int)pt.Y,100,80), engine, hasFocus);
+        Console.WriteLine("PASS global selection across displays");
+        int activations = 0;
+        void OnActivate(object? sender, EventArgs args) => activations++;
+        owner.Activated += OnActivate;
         Assert(PostMessage(ownerHandle,0x0312,0x5000 + 256 * mods + f9, (f9 << 16) | mods), "post WM_HOTKEY");
         for(int i = 0; i < 40 && engine.Requests < 2; i++) await Task.Delay(50);
         Assert(engine.Requests == 2 && engine.Explanations == 2, "WM_HOTKEY dispatched exactly once");
-        Assert(GetForegroundWindow() == readerHandle, "translation must not activate window");
-        Console.WriteLine("PASS registered hotkeys, competing bind, reader focus and single dispatch");
+        owner.Activated -= OnActivate;
+        var foreground = GetForegroundWindow();
+        Assert(activations == 0 && foreground != ownerHandle, $"translation activated the panel {activations} time(s)");
+        if (hasFocus) Assert(foreground == readerHandle, "focus moved outside the test reader and panel");
+        Console.WriteLine("PASS registered hotkeys, competing bind and single dispatch");
 
         _ = owner.Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, () =>
         {
@@ -139,6 +160,8 @@ internal static partial class Program
         next.Close();
         tempBook.Delete(true);
         Console.WriteLine("PASS settings dialog, placement after reopen, preferences and hotkey release");
+        Assert(hasFocus, "Reader focus not verified. Run --desktop from an interactive foreground terminal.");
+        Console.WriteLine("PASS reader focus after selection and translation");
     }
 
     private static void CheckVault()

@@ -13,12 +13,35 @@
 
 打包不影响正在运行的实例。更新本机程序时，先退出译读，将 ZIP 解压到空目录，用其中完整的 `ScreenLingo` 目录替换 `artifacts/latest`，保留固定路径 `artifacts/latest/ScreenLingo.exe`。不要混用旧版 DLL。确认新版可启动后只保留最新版。第三方许可放在包内 `Notices` 目录。
 
-独立复查时，在解压后的程序目录运行以下命令。退出码 0 表示通过，10、11、12、13 分别对应进程架构、WPF 渲染、玻璃组件和 SQLite 检查。脚本还会检查宿主日志，确认基础库与 WPF 均从自包含程序加载。
+在开发机运行 `./packaging/Publish-Windows.ps1 -Offline -VerifyOnly` 可以只验证临时候选包，不替换当前 ZIP。正式打包也会运行相同的独立脚本。
+
+### 在另一台 Windows x64 电脑上离线复验
+
+将可信来源的 ZIP、同名 `.zip.sha256` 和 [Test-WindowsPackage.ps1](../packaging/Test-WindowsPackage.ps1) 放在同一目录。用普通用户打开 64 位 Windows PowerShell 5.1 或 PowerShell 7，进入该目录执行以下命令。脚本适用于 0.5.5 起的版本，运行检查不需要源码、SDK、模型账号或网络。普通用户直接解压使用，无需先运行脚本。
+
+```powershell
+.\Test-WindowsPackage.ps1 -Zip .\ScreenLingo-latest-win-x64.zip
+```
+
+脚本先核对 SHA-256，摘要不一致时立即停止。它把 ZIP 解压到含中文与空格的临时路径，将子进程工作目录设在程序目录外，把 PATH 限制到系统目录，将 .NET 搜索路径指向不存在的位置。先在临时副本模拟缺少玻璃组件和 SQLite，随后连续执行两次正常自检。每次检查宿主日志，确认核心库和 WPF 来自包内，并比对运行前后的程序文件。最后一行以 `PASS SHA-256` 开头即通过。摘要仅用于比对文件，下载来源也需要核实。
+
+如果只想定位自检失败的环节，在解压后的程序目录执行以下命令。
 
 ```powershell
 $check = Start-Process -FilePath .\ScreenLingo.exe -ArgumentList '--check-package' -WindowStyle Hidden -Wait -PassThru
 $check.ExitCode
 ```
+
+| 退出码 | 检查内容 |
+| --- | --- |
+| 0 | 所有阶段通过 |
+| 10 / 11 | x64 进程 / WPF 图标与测试图片渲染 |
+| 12 / 13 | 玻璃组件导出 / SQLite 读写和重新打开 |
+| 14 | 临时配置的首次加载、保存、重读和模拟密钥状态 |
+| 15 | 主窗口与 API 设置页资源、配置回填 |
+| 16 | 词汇和语法的备份、迁移及恢复点 |
+
+在全新系统验证时，记录系统版本、缩放比例和是否安装过 .NET。脚本通过后再正常启动，确认首次翻译提示、中文和日文显示、框选与关闭重开。自检不注册热键、不发起翻译、不读写个人配置或学习本。它无法替代真实桌面操作，也无法证明机器未安装全局运行时。
 
 Git 历史始于 M2.7（`v0.3.7`）。M3.0 至 M3.12 分别对应 `v0.4.0` 至 `v0.4.12`。M3.12 现存安装包版本信息指向 f711a70，发布时工作区的六个外观文件已补录在 d6b1ac9，故 v0.4.12 指向后者。更早的 M0 至 M2.6 只有报告，不能从当前 Git 还原各自的源码。
 

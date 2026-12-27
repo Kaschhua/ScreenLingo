@@ -1,5 +1,5 @@
 ﻿[CmdletBinding()]
-param([switch]$Offline)
+param([switch]$Offline, [switch]$VerifyOnly)
 
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.IO.Compression.FileSystem
@@ -30,35 +30,6 @@ function Copy-RuntimeNotices($assets, $destination, $package, $prefix) {
         return "$package $version"
     }
     throw "Runtime pack not found: $package"
-}
-
-function Test-UnpackedApp($folder, $trace, $expectedExit = 0) {
-    $start = [Diagnostics.ProcessStartInfo]::new((Join-Path $folder 'ScreenLingo.exe'), '--check-package')
-    $start.UseShellExecute = $false
-    $start.WindowStyle = 'Hidden'
-    $start.CreateNoWindow = $true
-    $start.WorkingDirectory = $folder
-    $start.EnvironmentVariables['PATH'] = "$env:SystemRoot\System32;$env:SystemRoot"
-    $start.EnvironmentVariables['DOTNET_ROOT'] = Join-Path $folder 'no-global-runtime'
-    $start.EnvironmentVariables['DOTNET_ROOT_X64'] = $start.EnvironmentVariables['DOTNET_ROOT']
-    $start.EnvironmentVariables['DOTNET_MULTILEVEL_LOOKUP'] = '0'
-    $start.EnvironmentVariables['DOTNET_HOST_TRACE'] = '1'
-    $start.EnvironmentVariables['DOTNET_HOST_TRACEFILE'] = $trace
-    $process = [Diagnostics.Process]::Start($start)
-    try {
-        if (!$process.WaitForExit(30000)) {
-            $process.Kill()
-            $process.WaitForExit()
-            throw 'Package check timed out'
-        }
-        if ($process.ExitCode -ne $expectedExit) { throw "Package check returned $($process.ExitCode), expected $expectedExit" }
-    } finally { $process.Dispose() }
-    if ($expectedExit -ne 0) { return }
-    $log = [IO.File]::ReadAllText($trace)
-    foreach ($line in 'is_framework_dependent=0','System.Private.CoreLib.dll found in bundle','PresentationFramework.dll found in bundle') {
-        if (!$log.Contains($line)) { throw "Unverified local runtime: $line" }
-    }
-    Write-Host 'PASS self-contained runtime, WPF, GlassBackdrop and SQLite read/write'
 }
 
 try {
@@ -109,30 +80,17 @@ try {
             (!$entry.PSIsContainer -and $entry.Length -eq 0)) { throw "Invalid package entry: $($entry.Name)" }
     }
     [IO.Compression.ZipFile]::CreateFromDirectory($stage, $zip, [IO.Compression.CompressionLevel]::Optimal, $true, [Text.Encoding]::UTF8)
-    $testPath = Join-Path $temp '译读 解压验证'
-    [IO.Compression.ZipFile]::ExtractToDirectory($zip, $testPath, [Text.Encoding]::UTF8)
-    $copy = Join-Path $testPath 'ScreenLingo'
-    $files = Get-ChildItem -LiteralPath $stage -Recurse -File -Force
-    if ((Get-ChildItem -LiteralPath $testPath -Recurse -File -Force).Count -ne $files.Count) { throw 'ZIP file count mismatch' }
-    foreach ($file in $files) {
-        $target = Join-Path $copy $file.FullName.Substring($stage.Length + 1)
-        if ((Get-FileHash -LiteralPath $file.FullName).Hash -ne (Get-FileHash -LiteralPath $target).Hash) {
-            throw "ZIP content mismatch: $target"
-        }
-    }
-    # A broken payload must not be mistaken for a successful GUI process.
-    foreach ($case in @(@('GlassBackdrop.dll',12), @('e_sqlite3.dll',13))) {
-        $dll = Join-Path $copy $case[0]
-        Move-Item -LiteralPath $dll -Destination "$dll.disabled"
-        try { Test-UnpackedApp $copy (Join-Path $temp "negative-$($case[1]).log") $case[1] }
-        finally { Move-Item -LiteralPath "$dll.disabled" -Destination $dll }
-        Write-Host "PASS missing $($case[0]) detected at stage $($case[1])"
-    }
-    Test-UnpackedApp $copy (Join-Path $temp 'host.log')
     $digest = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant()
+    Set-Content -LiteralPath "$zip.sha256" -Encoding ASCII -Value "$digest  $name"
+    & (Join-Path $PSScriptRoot 'Test-WindowsPackage.ps1') -Zip $zip -CompareWith $stage
+    $files = Get-ChildItem -LiteralPath $stage -Recurse -File -Force
+    if ($VerifyOnly) {
+        Write-Host "PASS verification only: $version, $($files.Count) files. Published ZIP unchanged."
+        return
+    }
     [void][IO.Directory]::CreateDirectory($output)
     Move-Item -LiteralPath $zip -Destination (Join-Path $output $name) -Force
-    Set-Content -LiteralPath (Join-Path $output "$name.sha256") -Encoding ASCII -Value "$digest  $name"
+    Move-Item -LiteralPath "$zip.sha256" -Destination (Join-Path $output "$name.sha256") -Force
     Write-Host "PASS $version · $($files.Count) files · $name · $digest"
 } finally {
     # Only our unique staging folder, never the installed copy or the downloads folder.

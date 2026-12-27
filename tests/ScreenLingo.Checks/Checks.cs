@@ -68,7 +68,7 @@ internal static partial class Program
         if (args.Length == 1 && args[0] == "--vault") { CheckVault(); return; }
         if (args.Length == 1 && args[0] == "--connection") { CheckConnection(); return; }
         if (args.Length > 1 || args.Length == 1 && args[0] != "--preview")
-            throw new ArgumentException("Use no arguments, --live, --lesson-live, --paragraph-live, --connection, --vault, --desktop, --selection-desktop, --paragraph-desktop or --preview.");
+            throw new ArgumentException("Use no arguments, --live, --lesson-live, --paragraph-live, --connection, --vault, --service-prompt, --desktop, --selection-desktop, --paragraph-desktop, --compact-desktop or --preview.");
         CheckModels();
         CheckStudyBook();
         CheckTransfer();
@@ -645,7 +645,7 @@ internal static partial class Program
         var initial = new Preferences { FixedSelection = true, SelectShortcut = "Ctrl+Alt+Shift+F8", TranslateShortcut = "Ctrl+Alt+Shift+F9" };
         testStore.Save(initial);
         var owner = new MainWindow(session, testStore) { CheckService = _ => null };
-        using var timeout = new Timer(_ => Environment.Exit(2), null, 30000, Timeout.Infinite);
+        using var timeout = new Timer(_ => Environment.Exit(2), null, 90000, Timeout.Infinite);
         target.Loaded += async (_, _) =>
         {
             try
@@ -691,7 +691,8 @@ internal static partial class Program
                     picker.CompleteDrag(end);
                 });
                 owner.Go.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                Assert(owner.AreaText.Text.Contains("54 × 42") && engine.Requests == 0, "drag selects but does not translate");
+                Assert(owner.AreaText.Text.Contains("54 × 42") && engine.Requests == 0,
+                    $"drag selects but does not translate ({owner.AreaText.Text}, requests={engine.Requests})");
                 owner.Go.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 for(int i = 0; i < 30 && session.Result == null; i++) await Task.Delay(50);
                 Assert(owner.Chinese.Text == Sample.Zh && engine.Requests == 1, "click to capture and show result");

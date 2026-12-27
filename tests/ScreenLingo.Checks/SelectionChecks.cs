@@ -38,7 +38,7 @@ internal static partial class Program
         var owner = new MainWindow(session, store, previewMist:true) { CheckService = _ => null };
         owner.LessonContent.Book = new Study.StudyBook(Path.Combine("artifacts","checks","mist-test.db"));
         Exception? error = null;
-        using var timeout = new Timer(_ => Environment.Exit(2), null, 35000, Timeout.Infinite);
+        using var timeout = new Timer(_ => Environment.Exit(2), null, 65000, Timeout.Infinite);
         target.Loaded += async (_, _) =>
         {
             try
@@ -100,8 +100,14 @@ internal static partial class Program
                         .Where(s => s.RootVisual is DrawingVisual).ToArray();
                     Assert(frames.Any(x => IsWindowVisible(x.Handle)) == visible, "frame window visibility");
                     var around = new Region((int)point.X-18, (int)point.Y-18, 136, 116);
-                    var pixels = Pixels(await ScreenCapture.GrabAsync(probe, around, CancellationToken.None));
-                    int painted = pixels.Count(p => p != 0xff0000);
+                    int painted = 0;
+                    for (int i=0; i<6; i++)
+                    {
+                        var pixels = Pixels(await ScreenCapture.GrabAsync(probe, around, CancellationToken.None));
+                        painted = pixels.Count(p => p != 0xff0000);
+                        if ((painted > 0) == visible) break;
+                        await Task.Delay(80);
+                    }
                     Assert((painted > 0) == visible, $"frame pixels after request {engine.Requests}, expected visible={visible}, count={painted}");
                 }
 
@@ -124,21 +130,26 @@ internal static partial class Program
                 await Frame(true);
                 Trigger(0);
                 await Captured(3,100,80);
-                await Task.Delay(370);
-                Trigger(run);
-                await Captured(4,100,80);
+                const int repeats = 20;
+                for (int i=2; i<=repeats; i++)
+                {
+                    await Task.Delay(380);
+                    Trigger(i % 2 == 0 ? run : 0);
+                    await Captured(2+i,100,80);
+                }
+                Console.WriteLine("PASS 20 fixed captures with exact clean pixels, alternating button and WM_HOTKEY");
                 await Frame(true);
                 toggle.Toggle();
                 Assert(!owner.AreaDetails.IsVisible && owner.GoLabel.Text == "框选并翻译", "switch hides fixed tools");
                 await Frame(false);
                 await Select(45,36,pick);
-                await Captured(5,45,36);
+                await Captured(3+repeats,45,36);
                 await Frame(false);
                 toggle.Toggle();
                 Assert(owner.AreaDetails.IsVisible && owner.GoLabel.Text == "翻译固定区域", "switch restores fixed tools");
                 await Frame(true);
                 Trigger(0);
-                await Captured(6,100,80);
+                await Captured(4+repeats,100,80);
                 Assert(owner.AreaText.Text.Contains("100 × 80"), "free selection leaves fixed coordinates intact");
                 owner.ToggleFrame.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 owner.FixArea.IsChecked = false;
@@ -153,7 +164,7 @@ internal static partial class Program
                     await Select(100,80,pick);
                     await Frame(true);
                     Trigger(0);
-                    await Captured(7,100,80);
+                    await Captured(5+repeats,100,80);
                     await Frame(true);
                     Console.WriteLine("PASS same-screen frame before and after capture");
                     var settings = store.Load(out _) with { FixedSelection = true };
@@ -166,7 +177,7 @@ internal static partial class Program
                         toggle.Toggle();
                         await Frame(true);
                     }
-                    Assert(engine.Requests == 7, "toggling a frame never translates");
+                    Assert(engine.Requests == 5+repeats, "toggling a frame never translates");
                     Console.WriteLine("PASS switch hides and restores all four frame styles without new requests");
                 }
                 owner.FixArea.IsChecked = false;
@@ -324,8 +335,10 @@ internal static partial class Program
         await Task.Delay(360);
         Assert(Math.Abs(owner.ActualHeight-350)<3 && owner.Scroll.ScrollableHeight>0, $"bottom cap {owner.ActualHeight}");
         owner.Top = top;
-        await Task.Delay(520);
-        Assert(Math.Abs(owner.ActualHeight-folded)<3, "recover after dragging upward");
+        for (int i=0; i<30 && Math.Abs(owner.ActualHeight-folded)>=3; i++) await Task.Delay(50);
+        await Task.Delay(120);
+        Assert(Math.Abs(owner.ActualHeight-folded)<3,
+            $"recover after dragging upward: expected {folded}, got {owner.ActualHeight}, top {owner.Top}/{top}, available {WindowPlacement.RemainingHeight(owner)}, scroll {owner.Scroll.ScrollableHeight}");
         owner.Width = 610;
         await Task.Delay(450);
         Assert(owner.ActualWidth > 600 && owner.ActualHeight <= folded+3 &&
@@ -343,9 +356,15 @@ internal static partial class Program
             var p = owner.PointToScreen(new Point(x,y));
             return (int)SendMessage(hwnd,0x84,0,(nint)(((int)p.Y << 16) | ((int)p.X & 0xffff)));
         }
-        var toggle = owner.Compact.TranslatePoint(new Point(owner.Compact.ActualWidth/2,12), owner);
-        Assert(Hit(toggle.X,toggle.Y) == 1 && Hit(80,17) == 2 && Hit(1,60) == 10 && Hit(owner.ActualWidth-25,17) == 1,
-            "draggable caption, resize border and caption buttons");
+        int CenterHit(FrameworkElement control)
+        {
+            var point = control.TranslatePoint(new Point(control.ActualWidth/2,control.ActualHeight/2), owner);
+            return Hit(point.X,point.Y);
+        }
+        // The old fixed point (80,17) now falls on the reading context button.
+        Assert(CenterHit(owner.Compact) == 1 && CenterHit(owner.ReadingButton) == 1 &&
+            Hit(owner.ActualWidth-25,17) == 1, "compact, reading context and close buttons");
+        Assert(CenterHit(owner.WindowLabel) == 2 && Hit(1,60) == 10, "draggable caption and resize border");
         Console.WriteLine("PASS native caption, resize and client hit testing");
         Assert(SetWindowPos(hwnd, -1, (int)top.X, (int)top.Y, 0, 0, 0x11), "align translated panel with marker");
         await Task.Delay(200);
