@@ -54,7 +54,7 @@ try {
     $raw = $libraries | Where-Object { $_ -like 'SQLitePCLRaw.*/*' }
     if (!$sqlite -or !$raw) { throw 'SQLite dependency list missing' }
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'Apache-2.0.txt') -Destination $notices
-    $docs = @('PRIVACY.md','SECURITY.md','THIRD-PARTY-NOTICES.md')
+    $docs = @('LICENSE','BRANDING.md','PRIVACY.md','SECURITY.md','THIRD-PARTY-NOTICES.md')
     foreach ($doc in $docs) {
         Copy-Item -LiteralPath (Join-Path $root $doc) -Destination $notices
     }

@@ -11,7 +11,13 @@
 
 按 [README](../README.md) 构建并执行 `packaging/Publish-Windows.ps1`。脚本从干净目录生成 `artifacts/ScreenLingo-latest-win-x64.zip` 和同名 `.sha256` 文件，校验后才替换压缩包。默认使用正常 NuGet 还原。仅在已缓存全部依赖时使用 `-Offline`，该模式跳过在线漏洞审计。测试预览放在 `artifacts/checks`。发布文件和测试结果不纳入 Git。
 
-打包不影响正在运行的实例。更新本机程序时，先退出译读，将 ZIP 解压到空目录，用其中完整的 `ScreenLingo` 目录替换 `artifacts/latest`，保留固定路径 `artifacts/latest/ScreenLingo.exe`。不要混用旧版 DLL。确认新版可启动后只保留最新版。第三方许可放在包内 `Notices` 目录。
+打包不影响正在运行的实例。更新本机程序时，先退出译读，将 ZIP 解压到空目录，用其中完整的 `ScreenLingo` 目录替换 `artifacts/latest`，保留固定路径 `artifacts/latest/ScreenLingo.exe`。不要混用旧版 DLL。确认新版可启动后只保留最新版。项目许可、图标授权说明和第三方许可放在包内 `Notices` 目录。
+
+### GitHub 发布
+
+1. 核对项目版本号、标签和 `docs/releases` 中的发行说明。在干净的已提交版本上构建，确认 EXE 产品版本中的提交号与标签对应。
+2. 只推送已验收的分支和本次标签。创建 Release 草稿，上传 `ScreenLingo-latest-win-x64.zip` 及同名 `.sha256`，保持附件名称稳定，便于首页的下载链接持续有效。
+3. 核对附件大小及摘要，将 ZIP 的 SHA-256 写入发行说明。发布后用未登录的请求检查下载、校验文件与版本指向。不要把发布包或个人配置提交到源码目录。
 
 在开发机运行 `./packaging/Publish-Windows.ps1 -Offline -VerifyOnly` 可以只验证临时候选包，不替换当前 ZIP。正式打包也会运行相同的独立脚本。
 
