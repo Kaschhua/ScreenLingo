@@ -2,6 +2,7 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="译读 · 阅读背景" Width="420" Height="396" MinWidth="350" MinHeight="290"
+        Icon="/ScreenLingo;component/Assets/ScreenLingo.ico"
         ShowInTaskbar="False" WindowStartupLocation="CenterOwner"
         Background="{DynamicResource Canvas}" Foreground="{DynamicResource Ink}"
         FontFamily="Segoe UI, Microsoft YaHei UI" FontSize="14" UseLayoutRounding="True">

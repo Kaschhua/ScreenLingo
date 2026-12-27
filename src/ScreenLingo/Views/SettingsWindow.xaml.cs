@@ -53,6 +53,8 @@ internal partial class SettingsWindow : Window
         _testClient = testClient;
         _hasCredential = hasCredential ?? ApiCredential.Exists;
         InitializeComponent();
+        var version = typeof(SettingsWindow).Assembly.GetName().Version!;
+        VersionLabel.Text = $"v{version.ToString(version.Revision > 0 ? 4 : 3)}   ·   Windows x64";
         ServiceTab.IsChecked = true;
         (current.HasBasics ? HasBasics : Beginner).IsChecked = true;
         FoldMasteredWords.IsChecked = current.FoldMasteredWords;
@@ -86,12 +88,27 @@ internal partial class SettingsWindow : Window
         Deactivated += HideKey;
     }
 
+    private void OpenProject(object sender, RoutedEventArgs e)
+    {
+        const string project = "https://github.com/Kaschhua/ScreenLingo";
+        string url = sender == FeedbackLink ? project + "/issues" : project;
+        try
+        {
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(url) { UseShellExecute = true })?.Dispose();
+        }
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException)
+        {
+            ShowError("无法打开浏览器，请手动访问 " + url);
+        }
+    }
+
     private void PageChanged(object sender, RoutedEventArgs e)
     {
         ServicePage.Visibility = ServiceTab.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
         LearningPage.Visibility = LearningTab.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
         KeysPage.Visibility = KeysTab.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
         ViewPage.Visibility = ViewTab.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+        AboutPage.Visibility = AboutTab.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
         Test.Visibility = ServicePage.Visibility;
         TestMessage.Visibility = TestMessage.Text.Length > 0 ? ServicePage.Visibility : Visibility.Collapsed;
         Body.ScrollToTop();

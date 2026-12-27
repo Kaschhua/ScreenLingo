@@ -364,12 +364,21 @@ internal static partial class Program
         void Save(string name, int width, int height) =>
             File.WriteAllBytes(Path.Combine(dir, name+".png"), Render((FrameworkElement)w.Content,width,height));
         Save("start",416,535);
+        Assert(w.Icon != null && w.BrandLogo.Source is BitmapSource { PixelWidth: 1024 } &&
+            w.CaptionLogo.Visibility == Visibility.Collapsed, "main brand");
+        using (var stream = Application.GetResourceStream(new Uri("/ScreenLingo;component/Assets/ScreenLingo.ico", UriKind.Relative)).Stream)
+        {
+            var ico = new IconBitmapDecoder(stream, BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
+            Assert(ico.Frames.All(f => f.PixelHeight == f.PixelWidth) &&
+                ico.Frames.Select(f => f.PixelWidth).Order().SequenceEqual([16,20,24,32,40,48,64,96,128,256]), "Windows icon sizes");
+        }
         Assert(w.Commit(new Preferences { Theme="glass" },null,false)==null,"idle glass");
         Save("glass-start",410,648);
         PreviewGlass(w,dir,"glass-idle");
         w.Compact.IsChecked = true;
         w.Shell.Measure(new Size(410,double.PositiveInfinity));
         Save("glass-compact-start",410,(int)Math.Ceiling(w.Shell.DesiredSize.Height));
+        Assert(w.CaptionLogo.Visibility == Visibility.Visible && w.BrandRow.Visibility == Visibility.Collapsed, "compact logo");
         PreviewGlass(w,dir,"glass-toolbar");
         Assert(w.Shell.ActualHeight < 145 && w.Scroll.Visibility == Visibility.Collapsed &&
             w.FooterCard.Visibility == Visibility.Collapsed, "no idle panels under glass toolbar");
@@ -438,7 +447,13 @@ internal static partial class Program
         }, target => target == "ScreenLingo/DeepSeek");
         void Page(string name) => File.WriteAllBytes(Path.Combine(dir,name+".png"), Render((FrameworkElement)dialog.Content,522,695));
         Page("settings");
+        dialog.AboutTab.IsChecked = true;
+        Page("about-dark");
+        Assert(dialog.Icon != null && dialog.AboutLogo.Source != null && dialog.AboutPage.Visibility == Visibility.Visible &&
+            dialog.ServicePage.Visibility == Visibility.Collapsed && dialog.Test.Visibility == Visibility.Collapsed &&
+            dialog.VersionLabel.Text.StartsWith("v" + typeof(MainWindow).Assembly.GetName().Version!.ToString(3)), "about branding");
         dialog.LearningTab.IsChecked = true;
+        Assert(dialog.AboutPage.Visibility == Visibility.Collapsed, "leave about");
         Assert(dialog.Beginner.IsChecked == true && dialog.LearningPage.Visibility == Visibility.Visible
             && dialog.Test.Visibility == Visibility.Collapsed, "beginner default");
         Page("learning-default");
@@ -570,6 +585,10 @@ internal static partial class Program
         nightDialog.Close();
         var restored = new SettingsWindow(new Preferences { HasBasics = true, Theme = "light", FrameStyle = "bookmark" }, (_,_,_) => null, _ => false);
         Assert(restored.FrameChoices.Children.OfType<RadioButton>().Single(b=>b.IsChecked == true).Tag.Equals("bookmark"), "load style");
+        restored.AboutTab.IsChecked = true;
+        File.WriteAllBytes(Path.Combine(dir, "about-light.png"), Render((FrameworkElement)restored.Content,522,580));
+        File.WriteAllBytes(Path.Combine(dir, "about-small.png"), Render((FrameworkElement)restored.Content,402,427));
+        Console.WriteLine("PASS app icon sizes, compact brand and About page");
         restored.LearningTab.IsChecked = true;
         Assert(restored.HasBasics.IsChecked == true && restored.Beginner.IsChecked == false, "level on reopen");
         File.WriteAllBytes(Path.Combine(dir, "learning.png"), Render((FrameworkElement)restored.Content,522,695));

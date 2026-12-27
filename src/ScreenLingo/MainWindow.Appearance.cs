@@ -150,6 +150,10 @@ public partial class MainWindow
         TitleBar.Background = floating ? WithHighlight(controls) : null;
         TitleBar.CornerRadius = floating ? new CornerRadius(16,16,0,0) : default;
         WindowLabel.Text = fallback ? "译读 ⚠" : _previewMist ? "预览" : "译读";
+        // Keep a single visible logo without reducing space for the reading context.
+        bool smallLogo = IsCompact || ReaderPage.Visibility != Visibility.Visible;
+        CaptionLogo.Visibility = VisibleIf(smallLogo);
+        WindowLabel.Visibility = VisibleIf(!smallLogo || fallback || _previewMist);
         WindowLabel.ToolTip = fallback ? "柔雾不可用，已增强底色。"+_glass?.Error : Title;
         RefreshReadingButton();
         ApplyReaderLayout(floating);

@@ -3,6 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:views="clr-namespace:ScreenLingo.Views"
         Title="译读  ·  屏幕翻译" Width="462" Height="660" MinWidth="374" MinHeight="480"
+        Icon="/ScreenLingo;component/Assets/ScreenLingo.ico"
         WindowStartupLocation="CenterScreen" FontFamily="Segoe UI, Microsoft YaHei UI"
         WindowStyle="None" AllowsTransparency="True" Background="Transparent"
         Foreground="{DynamicResource Ink}" FontSize="14" UseLayoutRounding="True"
@@ -68,6 +69,9 @@
                     Width="30" FontSize="15" Foreground="{DynamicResource Accent}" Visibility="Collapsed"
                     AutomationProperties.Name="{Binding ToolTip, RelativeSource={RelativeSource Self}}"/>
             <DockPanel>
+                <Image x:Name="CaptionLogo" Width="16" Height="16" Margin="0,0,6,0" Visibility="Collapsed"
+                       Source="/ScreenLingo;component/Assets/ScreenLingo.png" RenderOptions.BitmapScalingMode="HighQuality"
+                       AutomationProperties.Name="译读"/>
                 <TextBlock x:Name="WindowLabel" FontSize="12" Text="译读" Margin="0,0,3,0"
                            VerticalAlignment="Center" Foreground="{DynamicResource Muted}" TextTrimming="CharacterEllipsis"/>
                 <Button x:Name="ReadingButton" Style="{StaticResource Flat}" WindowChrome.IsHitTestVisibleInChrome="True"
@@ -139,11 +143,8 @@
                     </StackPanel>
                 </Decorator>
                 <StackPanel Orientation="Horizontal">
-                    <Border CornerRadius="8" Background="{DynamicResource Primary}" Width="32" Height="32">
-                        <Path Data="M1 6 L1 1 6 1 M14 1 L19 1 19 6 M19 14 L19 19 14 19 M6 19 L1 19 1 14 M6 8 H14 M6 12 H11"
-                              Stroke="{DynamicResource OnPrimary}" StrokeThickness="1.8" StrokeLineJoin="Round"
-                              HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                    </Border>
+                    <Image x:Name="BrandLogo" Width="32" Height="32" RenderOptions.BitmapScalingMode="HighQuality"
+                           Source="/ScreenLingo;component/Assets/ScreenLingo.png"/>
                     <TextBlock Text="译读" FontSize="19" Margin="10,0,0,1" FontWeight="SemiBold" VerticalAlignment="Center"/>
                     <TextBlock x:Name="Languages" Text="自动  →  简体中文" Foreground="{DynamicResource Muted}" FontSize="12" Margin="9,2,0,0" VerticalAlignment="Center"/>
                 </StackPanel>
