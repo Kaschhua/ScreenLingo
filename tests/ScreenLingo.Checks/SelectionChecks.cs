@@ -35,7 +35,7 @@ internal static partial class Program
             Topmost = false });
         var engine = new FakeEngine();
         var session = new ReadingSession(engine);
-        var owner = new MainWindow(session, store, previewMist:true);
+        var owner = new MainWindow(session, store, previewMist:true) { CheckService = _ => null };
         owner.LessonContent.Book = new Study.StudyBook(Path.Combine("artifacts","checks","mist-test.db"));
         Exception? error = null;
         using var timeout = new Timer(_ => Environment.Exit(2), null, 35000, Timeout.Infinite);

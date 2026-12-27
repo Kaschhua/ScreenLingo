@@ -188,6 +188,7 @@ public sealed class CodexEngine : ITranslationEngine
             if (process.ExitCode != 0 || !completed)
             {
                 var message = error ?? failure ?? "Codex 调用失败，请检查 CLI 版本、登录状态和网络。";
+                if (message == LoginError) throw new TranslationException(message) { Kind = FailureKind.Setup };
                 throw new TranslationException(message, message == NetworkError ? LessonRetry.Transient : LessonRetry.Never);
             }
         }
@@ -218,12 +219,13 @@ public sealed class CodexEngine : ITranslationEngine
     }
 
     private const string NetworkError = "无法连接 Codex 服务，请检查网络后重试。";
+    private const string LoginError = "Codex 未登录或登录已过期，请先登录 Codex。";
 
     internal static string? DescribeError(string message)
     {
         bool Has(string s) => message.Contains(s, StringComparison.OrdinalIgnoreCase);
         if (Has("401") || Has("unauthorized") || Has("login") || Has("not logged in") || Has("authentication"))
-            return "Codex 未登录或登录已过期，请先登录 Codex。";
+            return LoginError;
         if (Has("429") || Has("rate limit") || Has("usage limit") || Has("quota"))
             return "Codex 请求已限流或额度已用完，请稍后重试。";
         if (Has("network") || Has("connect") || Has("dns") || Has("sending request") || Has("timed out"))

@@ -36,7 +36,7 @@ public sealed record GrammarPoint(string Quote, string Pattern, string Note,
 public sealed record Word(string Surface, string Lemma, string Reading, string Pos, string Meaning,
     string Level = "focus");
 internal enum LessonRetry { Never, Transient, Truncated, Timeout }
-internal enum FailureKind { Other, ClientTimeout, ServiceTimeout, Http, Connection, InvalidResponse, Truncated, Partial, CliTimeout }
+internal enum FailureKind { Other, ClientTimeout, ServiceTimeout, Http, Connection, InvalidResponse, Truncated, Partial, CliTimeout, Setup }
 
 public sealed class TranslationException(string message) : Exception(message)
 {

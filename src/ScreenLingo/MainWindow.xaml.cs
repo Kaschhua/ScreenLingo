@@ -62,6 +62,7 @@ public partial class MainWindow : Window
         Scroll.SizeChanged += (_, e) => EmptyIcon.Visibility = VisibleIf(!IsCompact && e.NewSize.Height >= 190);
         _timer.Tick += (_, _) => UpdateTime();
         _session.Changed += Refresh;
+        _session.SetupNeeded += PromptForService;
         SetupWindow(warning);
         Closed += (_, _) =>
         {
@@ -70,6 +71,7 @@ public partial class MainWindow : Window
             _timer.Stop();
             _lifetime.Cancel();
             _session.Changed -= Refresh;
+            _session.SetupNeeded -= PromptForService;
             _session.Clear();
         };
         Refresh();
@@ -195,12 +197,12 @@ public partial class MainWindow : Window
 
     private async void Run(object sender, RoutedEventArgs e)
     {
-        if (_capturing) return;
+        if (_capturing || _editing) return;
         if (!Library.Close()) return;
         if (IsFixed && !_area.HasValue) { PickFixed(); return; }
-        if (_needsConfirmation) { Message("请先在设置中确认服务并保存，再翻译选区。"); return; }
         long now = Environment.TickCount64;
         if (IsFixed && _lastCapture != 0 && now - _lastCapture < 350) return;
+        if (!ServiceReady()) return;
         _capturing = true;
         byte[] bytes;
         try
@@ -242,7 +244,7 @@ public partial class MainWindow : Window
     private async void TryAgain(object sender, RoutedEventArgs e)
     {
         if (!IsFixed && _session.CanRetryImage) Run(sender, e);
-        else await _session.RetryAsync();
+        else if (ServiceReady()) await _session.RetryAsync();
     }
     private void Cancel(object sender, RoutedEventArgs e) => _session.Cancel();
 

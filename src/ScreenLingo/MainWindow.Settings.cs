@@ -100,15 +100,41 @@ public partial class MainWindow
             : $"图片与讲解文本分开发送，讲解每批最多 {ReadingSession.LessonBatchSize} 句。\n整轮最多重试 {ReadingSession.MaxLessonRetries} 次，消耗账户额度。";
     }
 
+    internal Func<Preferences, string?> CheckService { get; init; } = prefs => prefs.ServiceProblem(ApiCredential.Exists);
+
+    private bool ServiceReady()
+    {
+        string? problem = _needsConfirmation
+            ? "上次保存的配置无法读取，请确认翻译服务并保存。"
+            : CheckService(_prefs);
+        if (problem == null) return true;
+        PromptForService(problem);
+        return false;
+    }
+
+    private void PromptForService(string reason)
+    {
+        if (_editing || _capturing || _lifetime.IsCancellationRequested || !IsVisible) return;
+        _editing = true;
+        try
+        {
+            var prompt = new ServicePrompt(reason, ActiveTheme, _prefs.DarkGlass) { Owner = this };
+            if (prompt.ShowDialog() == true) ShowServiceSettings();
+        }
+        finally { _editing = false; }
+    }
+
+    private void ShowServiceSettings()
+    {
+        var dialog = new SettingsWindow(CurrentPreferences() with { Theme = ActiveTheme }, Commit) { Owner = this };
+        dialog.ShowDialog();
+    }
+
     private void OpenSettings(object sender, RoutedEventArgs e)
     {
         if (_editing || _capturing) return;
         _editing = true;
-        try
-        {
-            var dialog = new SettingsWindow(CurrentPreferences() with { Theme = ActiveTheme }, Commit) { Owner = this };
-            dialog.ShowDialog();
-        }
+        try { ShowServiceSettings(); }
         finally { _editing = false; }
     }
 

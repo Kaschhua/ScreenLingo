@@ -60,6 +60,7 @@ internal static partial class Program
                 $"basic words: {lesson.Words.Count(w => w.Level == "basic")}");
             return;
         }
+        if (args.Length == 1 && args[0] == "--service-prompt") { CheckPromptWindow(); return; }
         if (args.Length == 1 && args[0] == "--compact-desktop") { CompactDesktop(); return; }
         if (args.Length == 1 && args[0] == "--selection-desktop") { SelectionDesktop(); return; }
         if (args.Length == 1 && args[0] == "--paragraph-desktop") { ParagraphDesktop(); return; }
@@ -76,6 +77,7 @@ internal static partial class Program
         CheckFrameBounds();
         LessonChecks.Run();
         CheckSession().GetAwaiter().GetResult();
+        CheckServicePrompt().GetAwaiter().GetResult();
         ProfileChecks.Run();
         ApiChecks.RunAsync().GetAwaiter().GetResult();
         HotkeyChecks.Run();
@@ -364,6 +366,15 @@ internal static partial class Program
         void Save(string name, int width, int height) =>
             File.WriteAllBytes(Path.Combine(dir, name+".png"), Render((FrameworkElement)w.Content,width,height));
         Save("start",416,535);
+        foreach (string theme in new[] { "light", "dark" })
+        {
+            var prompt = new ServicePrompt(theme == "light" ? "未检测到 Codex CLI，请安装或浏览选择程序。"
+                : "当前 API 配置没有可用的密钥，请在「翻译服务」中填写并保存。", theme, false);
+            var panel = (FrameworkElement)prompt.Content;
+            panel.Measure(new Size(380,double.PositiveInfinity));
+            File.WriteAllBytes(Path.Combine(dir, "service-" + theme + ".png"),Render(panel,380,(int)Math.Ceiling(panel.DesiredSize.Height)));
+            prompt.Close();
+        }
         Assert(w.Icon != null && w.BrandLogo.Source is BitmapSource { PixelWidth: 1024 } &&
             w.CaptionLogo.Visibility == Visibility.Collapsed, "main brand");
         using (var stream = Application.GetResourceStream(new Uri("/ScreenLingo;component/Assets/ScreenLingo.ico", UriKind.Relative)).Stream)
@@ -629,7 +640,7 @@ internal static partial class Program
         var testStore = new PreferenceStore(Path.Combine(Directory.CreateDirectory("artifacts/checks").FullName, "desktop-test.json"));
         var initial = new Preferences { FixedSelection = true, SelectShortcut = "Ctrl+Alt+Shift+F8", TranslateShortcut = "Ctrl+Alt+Shift+F9" };
         testStore.Save(initial);
-        var owner = new MainWindow(session, testStore);
+        var owner = new MainWindow(session, testStore) { CheckService = _ => null };
         using var timeout = new Timer(_ => Environment.Exit(2), null, 30000, Timeout.Infinite);
         target.Loaded += async (_, _) =>
         {

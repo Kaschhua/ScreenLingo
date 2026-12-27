@@ -126,6 +126,31 @@ internal sealed record Preferences
         };
     }
 
+    // Local checks only. Never start an agent or make a test request before a capture.
+    internal string? ServiceProblem(Func<string, bool> hasKey)
+    {
+        try
+        {
+            if (Active is { } api)
+            {
+                api.Validate();
+                return hasKey(api.CredentialTarget) ? null : "当前 API 配置没有可用的密钥，请在「翻译服务」中填写并保存。";
+            }
+            if (Agent.Id == "kimi") return "当前 CLI 仅支持文本，请切换到支持图片的翻译服务。";
+            if (Agent.Experimental)
+            {
+                if (Agent.Verified != Agent.Stamp()) return "当前 CLI 尚未验证或已更新，请在「翻译服务」中重新测试连接并保存。";
+            }
+            else Agent.Resolve();
+            return null;
+        }
+        catch (TranslationException ex) { return ex.Message; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException)
+        {
+            return "无法检查当前翻译服务，请确认程序路径和访问权限。";
+        }
+    }
+
     public ITranslationEngine Engine()
     {
         string prefix = ModelOutput.BackgroundPrefix(Reading);

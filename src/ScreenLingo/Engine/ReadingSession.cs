@@ -36,6 +36,13 @@ internal sealed class ReadingSession(ITranslationEngine engine, Func<TimeSpan, C
     private DateTime _imageTime;
     private Stopwatch _timer = new();
     public event Action? Changed;
+    internal event Action<string>? SetupNeeded;
+
+    private void ReportSetupProblem(Exception? error)
+    {
+        if (error is TranslationException { HttpStatus: 401 or 403 or 404 } or TranslationException { Kind: FailureKind.Setup })
+            SetupNeeded?.Invoke(error.Message);
+    }
     public Work Stage { get; private set; }
     public bool Study { get; private set; }
     // A level change redisplays the cached lesson. Only a new explanation reads this value.
@@ -122,6 +129,7 @@ internal sealed class ReadingSession(ITranslationEngine engine, Func<TimeSpan, C
         _imageTime = captured;
         Error = null;
         Stage = Work.Translating;
+        Exception? failure = null;
         _timer.Restart();
         Changed?.Invoke();
         try
@@ -143,12 +151,17 @@ internal sealed class ReadingSession(ITranslationEngine engine, Func<TimeSpan, C
         {
             if (_active != operation) return;
             Error = UserMessage(ex);
+            failure = ex;
         }
         if (_active != operation) return;
         Stage = Work.Idle;
         _active = null;
         if (Study && Error == null) await ExplainAsync();
-        else Changed?.Invoke();
+        else
+        {
+            Changed?.Invoke();
+            ReportSetupProblem(failure);
+        }
     }
 
     public Task ExplainSentenceAsync(int index)
@@ -176,6 +189,7 @@ internal sealed class ReadingSession(ITranslationEngine engine, Func<TimeSpan, C
         using var operation = new CancellationTokenSource();
         _active = operation;
         Stage = Work.Explaining;
+        Exception? failure = null;
         SentenceIndex = index;
         SentenceError = null;
         LessonError = null;
@@ -279,12 +293,14 @@ internal sealed class ReadingSession(ITranslationEngine engine, Func<TimeSpan, C
             operation.Cancel();
             if (index != null) SentenceError = UserMessage(ex);
             else LessonError = UserMessage(ex);
+            failure = ex;
         }
         if (_active != operation) return;
         _active = null;
         RetryStatus = RetryReason = null;
         Stage = Work.Idle;
         Changed?.Invoke();
+        ReportSetupProblem(failure);
 
         async Task<BatchResult> Fetch(int[] rows)
         {
