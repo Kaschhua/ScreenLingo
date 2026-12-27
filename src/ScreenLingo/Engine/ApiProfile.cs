@@ -66,6 +66,13 @@ internal sealed record ApiProfile(string Provider, string BaseUrl, string Model,
         }
     }
 
+    internal void CheckPublicFields(string key)
+    {
+        if (ApiCredential.ContainsKey(Name, key) || ApiCredential.ContainsKey(Model, key) ||
+            (key.Length >= 8 && BaseUrl.Contains(key, StringComparison.OrdinalIgnoreCase)))
+            throw new TranslationException("配置名称、服务基址或模型名称中包含 API 密钥。请移除后重试。");
+    }
+
     public ApiProfile Validate()
     {
         string address = NormalizeAddress();

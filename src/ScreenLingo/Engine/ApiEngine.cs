@@ -30,6 +30,7 @@ internal sealed class ApiEngine(ApiProfile profile, string apiKey, HttpClient? c
     internal static async Task<string[]> ModelsAsync(ApiProfile draft, string key, HttpClient? client, CancellationToken token)
     {
         if (!ApiCredential.IsValidKey(key)) throw new TranslationException("请先填写 API 密钥。");
+        draft.CheckPublicFields(key);
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
         timeout.CancelAfter(TimeSpan.FromSeconds(15));
         using var request = new HttpRequestMessage(HttpMethod.Get, draft.Address + "/models");
@@ -44,7 +45,7 @@ internal sealed class ApiEngine(ApiProfile profile, string apiKey, HttpClient? c
             var ids = doc.RootElement.GetProperty("data").EnumerateArray()
                 .Where(x=>x.ValueKind==JsonValueKind.Object && x.TryGetProperty("id",out var id) && id.ValueKind==JsonValueKind.String)
                 .Select(x=>x.GetProperty("id").GetString()!)
-                .Where(id=>id!=key && ApiProfile.IsValidModel(id)).Distinct(StringComparer.Ordinal)
+                .Where(id => !ApiCredential.ContainsKey(id, key) && ApiProfile.IsValidModel(id)).Distinct(StringComparer.Ordinal)
                 .Order(StringComparer.OrdinalIgnoreCase).ToArray();
             timeout.Token.ThrowIfCancellationRequested();
             return ids.Length>0 ? ids : throw new TranslationException("未返回可选模型，请手动填写。");
@@ -66,6 +67,7 @@ internal sealed class ApiEngine(ApiProfile profile, string apiKey, HttpClient? c
     {
         token.ThrowIfCancellationRequested();
         if (!ApiCredential.IsValidKey(apiKey)) throw new TranslationException($"请在设置中填写有效的 {config.Label} 密钥。");
+        config.CheckPublicFields(apiKey);
         if (png is { Length: 0 }) throw new TranslationException("截图为空，请重新选择区域。");
 
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
@@ -102,6 +104,8 @@ internal sealed class ApiEngine(ApiProfile profile, string apiKey, HttpClient? c
             }
             var text = config.WireProtocol == "chat" ? ChatText(root) : OutputText(root);
             if (string.IsNullOrWhiteSpace(text)) throw new TranslationException("API 没有返回文本，请重试。", LessonRetry.Transient);
+            if (ContainsResponseKey(text, apiKey))
+                throw new TranslationException("服务返回内容包含当前密钥，已停止显示。请检查服务来源并更换密钥。");
             return parse(text);
         }
         catch (Exception) when (token.IsCancellationRequested) { throw new OperationCanceledException(token); }
@@ -119,6 +123,18 @@ internal sealed class ApiEngine(ApiProfile profile, string apiKey, HttpClient? c
         {
             throw new TranslationException("API 返回格式异常，请检查协议和模型后重试。", LessonRetry.Transient);
         }
+    }
+
+    private static bool ContainsResponseKey(string text, string key)
+    {
+        if (ApiCredential.ContainsKey(text, key)) return true;
+        // The envelope has been decoded, but translation and lesson values are still JSON.
+        if (key.Length < 8 || !text.Contains('\\')) return false;
+        var reader = new Utf8JsonReader(Encoding.UTF8.GetBytes(text));
+        while (reader.Read())
+            if (reader.TokenType == JsonTokenType.String && reader.ValueIsEscaped &&
+                ApiCredential.ContainsKey(reader.GetString(), key)) return true;
+        return false;
     }
 
     private JsonContent BuildContent(string? url, Translation? lesson, bool hasBasics)

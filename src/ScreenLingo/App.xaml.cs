@@ -15,6 +15,8 @@ public partial class App : Application
             Shutdown(Environment.ExitCode);
             return;
         }
+        // A previous CLI request may have been interrupted even if the current provider is API.
+        Engine.CodexWorkspace.Recover();
         StartupUri = new Uri("MainWindow.xaml", UriKind.Relative);
     }
 }

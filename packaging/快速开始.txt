@@ -16,6 +16,8 @@
 设置与学习本保存在 %LOCALAPPDATA%\ScreenLingo，API 密钥由 Windows 凭据管理器保管。
 更新前可在「学习本 → 数据管理」导出完整备份。退出旧程序，将新版解压到新目录后启动。
 更换电脑时请手动导入学习本并重新配置服务。只复制程序文件不会迁移个人数据。
+阅读背景、学习本和备份均为明文。部分 CLI 通过命令行传入文字，请使用可信工具。
+打开 Notices 文件夹可查看 PRIVACY.md（隐私）、SECURITY.md（安全反馈）和 THIRD-PARTY-NOTICES.md（第三方组件）。
 
 项目主页  https://github.com/Kaschhua/ScreenLingo
 问题反馈  https://github.com/Kaschhua/ScreenLingo/issues

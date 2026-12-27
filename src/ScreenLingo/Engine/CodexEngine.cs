@@ -31,7 +31,6 @@ public sealed class CodexEngine : ITranslationEngine
     {
         _executable = executable;
         _sourceLanguage = sourceLanguage;
-        CodexWorkspace.Recover();
     }
 
     public Task<Translation> TranslateAsync(byte[] png, CancellationToken token) =>

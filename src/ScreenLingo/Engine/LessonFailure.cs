@@ -6,11 +6,13 @@ namespace ScreenLingo.Engine;
 // Only structured metadata crosses this boundary. Never log prompts, provider messages or credentials.
 internal sealed record LessonFailure(FailureKind Kind, int? HttpStatus, int[] Sentences, int Retry, long ElapsedMs)
 {
-    internal static void Record(LessonFailure failure)
+    internal static void Record(LessonFailure failure) => Record(failure,
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ScreenLingo"));
+
+    internal static void Record(LessonFailure failure, string folder)
     {
         try
         {
-            var folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ScreenLingo");
             Directory.CreateDirectory(folder);
             var path = Path.Combine(folder, "lesson-errors.log");
             if (File.Exists(path) && new FileInfo(path).Length >= 128 * 1024)

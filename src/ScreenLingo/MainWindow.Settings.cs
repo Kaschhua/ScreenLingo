@@ -152,8 +152,12 @@ public partial class MainWindow
                 if (target == null) return "请先选择要删除密钥的服务。";
                 next = next.RemoveActive();
             }
-            else if (target != null && newKey == null && !ApiCredential.Exists(target))
-                return "当前地址没有保存的密钥，请输入 API 密钥。";
+            else if (target != null)
+            {
+                var key = newKey ?? ApiCredential.Read(target);
+                if (key == null) return "当前地址没有保存的密钥，请输入 API 密钥。";
+                next.Active!.CheckPublicFields(key);
+            }
         }
         catch (TranslationException ex) { return ex.Message; }
         var original = CurrentPreferences();

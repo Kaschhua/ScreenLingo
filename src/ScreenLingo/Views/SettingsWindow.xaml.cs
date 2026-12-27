@@ -84,7 +84,7 @@ internal partial class SettingsWindow : Window
         (current.Theme switch { "glass" => GlassStyle, "dark" => DarkStyle, _ => LightStyle }).IsChecked = true;
         SourceInitialized += (_, _) => Palette.Apply(this, Theme, _mist.DarkGlass);
         Loaded += (_, _) => WindowPlacement.EnsureVisible(this);
-        Closed += (_, _) => { _testing?.Cancel(); Secret.Clear(); };
+        Closed += (_, _) => { _testing?.Cancel(); HideKey(this, EventArgs.Empty); Secret.Clear(); };
         Deactivated += HideKey;
     }
 
@@ -240,6 +240,8 @@ internal partial class SettingsWindow : Window
             _ when Agent.Experimental => "实验预设 · 测试会依次提交讲解和样图两项任务，消耗账户额度。CLI 可能访问本机文件，请先确认程序及权限。",
             _ => $"使用本机已登录的 {Agent.Label} 发送图片及讲解文本，消耗账户额度。"
         };
+        if (Agent.Id is "zcode" or "opencode" or "copilot")
+            AgentHint.Text += " 此预设通过命令行传入讲解原文和启用的阅读背景，可能被本机进程监控工具记录。";
         CliLocation.Text=Agent.Manual;
         try
         {
@@ -453,8 +455,7 @@ internal partial class SettingsWindow : Window
             }
             if (Forget.IsChecked == true) return null;
             var profile = Draft().Validate();
-            if (Secret.Password.Length>0 && (profile.Name==Secret.Password.Trim() || profile.Model==Secret.Password.Trim()))
-                return "请勿在配置名或模型名称中填写密钥。";
+            if (Secret.Password.Length > 0) profile.CheckPublicFields(Secret.Password.Trim());
             if (profile.Service == "deepseek" && profile.Model == "deepseek-v4-pro")
                 return "截图翻译需要支持图片的模型，请使用 deepseek-flash。";
             if (Secret.Password.Length == 0 && _hasKey) return null;

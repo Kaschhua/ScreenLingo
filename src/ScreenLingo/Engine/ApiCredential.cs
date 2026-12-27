@@ -14,6 +14,11 @@ internal static class ApiCredential
     internal static bool IsValidKey(string key) =>
         key is { Length: > 0 and <= MaxBytes / 2 } && key.All(c => c is >= '!' and <= '~');
 
+    // Short local gateway tokens can also be ordinary words. Only match them as entire fields.
+    internal static bool ContainsKey(string? value, string key) =>
+        !string.IsNullOrEmpty(value) && !string.IsNullOrEmpty(key) &&
+        (value == key || (key.Length >= 8 && value.Contains(key, StringComparison.Ordinal)));
+
     public static bool Exists(string target)
     {
         if (!CredReadW(target, Generic, 0, out var buffer))

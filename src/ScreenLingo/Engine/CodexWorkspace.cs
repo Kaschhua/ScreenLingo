@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Security;
 using System.Security.AccessControl;
 using System.Security.Principal;
 
@@ -12,11 +13,16 @@ internal sealed class CodexWorkspace : IDisposable
     private static readonly string Root = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ScreenLingo", "Requests");
     private readonly FileStream lease;
-    public string Folder { get; } = Path.Combine(Root, Guid.NewGuid().ToString("N"));
+    private static readonly string[] RequestFiles = ["input.png", "result.json", "schema.json", "instructions.txt"];
+    public string Folder { get; }
 
-    public CodexWorkspace()
+    public CodexWorkspace() : this(Root) { }
+
+    internal CodexWorkspace(string root)
     {
-        Directory.CreateDirectory(Root);
+        Directory.CreateDirectory(root);
+        if (IsLink(root)) throw new IOException("请求目录不可用。");
+        Folder = Path.Combine(root, Guid.NewGuid().ToString("N"));
         using var user = WindowsIdentity.GetCurrent();
         var security = new DirectorySecurity();
         security.SetAccessRuleProtection(true, false);
@@ -27,35 +33,44 @@ internal sealed class CodexWorkspace : IDisposable
         lease = File.Open(Path.Combine(Folder, "lease"), FileMode.CreateNew, FileAccess.Write, FileShare.None);
     }
 
-    public static void Recover()
+    private static bool IsLink(string path) => (File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0;
+
+    public static void Recover() => Recover(Root);
+
+    internal static void Recover(string root)
     {
         try
         {
-            if (!Directory.Exists(Root)) return;
-            foreach (var dir in Directory.EnumerateDirectories(Root))
+            if (!Directory.Exists(root) || IsLink(root)) return;
+            foreach (var dir in Directory.EnumerateDirectories(root))
                 if (Guid.TryParseExact(Path.GetFileName(dir), "N", out _))
                     Clean(dir);
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or SecurityException) { }
     }
 
     private static void Clean(string dir)
     {
         try
         {
-            if ((File.GetAttributes(dir) & FileAttributes.ReparsePoint) != 0) return;
+            if (IsLink(dir)) return;
             string path = Path.Combine(dir, "lease");
-            using (File.Open(path, FileMode.OpenOrCreate, FileAccess.Write, FileShare.None))
+            if (!File.Exists(path) || IsLink(path)) return;
+            bool complete = true;
+            using (File.Open(path, FileMode.Open, FileAccess.Read, FileShare.None))
             {
-                File.Delete(Path.Combine(dir, "input.png"));
-                File.Delete(Path.Combine(dir, "result.json"));
-                File.Delete(Path.Combine(dir, "schema.json"));
-                File.Delete(Path.Combine(dir, "instructions.txt"));
+                // A locked attachment must not prevent other private files from being removed.
+                foreach (string file in RequestFiles)
+                {
+                    try { File.Delete(Path.Combine(dir, file)); }
+                    catch (Exception e) when (e is IOException or UnauthorizedAccessException or SecurityException) { complete = false; }
+                }
             }
+            if (!complete) return; // Keep the lease marker so the next launch can retry.
             File.Delete(path);
             Directory.Delete(dir);
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or SecurityException) { }
     }
 
     public void Dispose()

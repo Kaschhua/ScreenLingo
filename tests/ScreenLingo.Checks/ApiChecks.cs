@@ -179,6 +179,37 @@ internal static partial class ApiChecks
                 "两档均保留例句和基础项");
     }
 
+    private static async Task CheckCredentialPrivacy(ApiProfile profile)
+    {
+        string marker = Guid.NewGuid().ToString("N");
+        bool escaped = false;
+        var handler = new Handler((request,_) =>
+        {
+            string payload = JsonSerializer.Serialize(new { source="Hello", zh="你好 " + marker, lang="en" });
+            if (escaped) payload = payload.Replace(marker, $"\\u{(int)marker[0]:X4}" + marker[1..]);
+            var body = request.Method == HttpMethod.Get
+                ? JsonSerializer.Serialize(new { data = new[] { new { id = "vision" }, new { id = "vision-" + marker } } })
+                : JsonSerializer.Serialize(new { choices = new[] { new { finish_reason="stop", message=new { content=payload } } } });
+            return Task.FromResult(Response(body));
+        });
+        using var http = new HttpClient(handler);
+        foreach (var bad in new[] { profile with { Model="model-" + marker }, profile with { Name="名称：" + marker },
+            profile with { BaseUrl = profile.BaseUrl + "/" + marker } })
+        {
+            try { await new ApiEngine(bad,marker,http).TranslateAsync(Image,default); throw new InvalidOperationException("accepted credential in metadata"); }
+            catch (TranslationException ex) { Check(!ex.Message.Contains(marker) && handler.Calls==0,"密钥不得写入配置明文字段"); }
+        }
+        var models = await ApiEngine.ModelsAsync(profile,marker,http,default);
+        Check(models is ["vision"],"模型列表过滤密钥回显");
+        foreach (bool escape in new[] { false, true })
+        {
+            escaped = escape;
+            try { await new ApiEngine(profile,marker,http).TranslateAsync(Image,default); throw new InvalidOperationException("credential echo"); }
+            catch (TranslationException ex) { Check(!ex.Message.Contains(marker) && ex.Message.Contains("密钥") && ex.Retry == LessonRetry.Never,"译文回显"); }
+        }
+        Console.WriteLine("PASS profile fields and API key echo suppression");
+    }
+
     public static async Task RunAsync()
     {
         Check(!ApiProfile.IsValidModel(Dummy) && !ApiProfile.IsValidModel("https://example.org") &&
@@ -186,6 +217,7 @@ internal static partial class ApiChecks
         var openAi = new ApiProfile("openai", "https://api.openai.com/v1", "gpt-4.1-mini", "responses");
         var deepSeek = new ApiProfile("deepseek", "https://api.deepseek.com", "deepseek-flash", "chat");
         var custom = new ApiProfile("custom", "https://gateway.example.org/compat/v1", "vendor/vision", "chat");
+        await CheckCredentialPrivacy(custom);
         await CheckLessonRetries(deepSeek);
         foreach (var api in new[]{openAi,deepSeek,custom})
             await RoundTrip(api with {Provider=Guid.NewGuid().ToString("N"),Protocol="auto"},true);

@@ -155,6 +155,8 @@ internal static partial class Program
         try
         {
             Assert(window.Commit(a, "non-secret-fixture-a", false) == null, "save first test key");
+            var unsafeName = a.Select(first with { Name = "profile-non-secret-fixture-a" });
+            Assert(window.Commit(unsafeName, null, false)?.Contains("密钥") == true, "stored key excluded from plaintext profile");
             Assert(window.Commit(b, null, false) != null, "reject missing key at new base URL");
             Assert(window.Commit(b, "non-secret-fixture-b", false) == null, "save second test key");
             Assert(ApiCredential.Read(keyA) == "non-secret-fixture-a" && ApiCredential.Read(keyB) == "non-secret-fixture-b",

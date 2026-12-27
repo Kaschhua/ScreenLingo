@@ -83,6 +83,10 @@ try {
     $raw = $libraries | Where-Object { $_ -like 'SQLitePCLRaw.*/*' }
     if (!$sqlite -or !$raw) { throw 'SQLite dependency list missing' }
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'Apache-2.0.txt') -Destination $notices
+    $docs = @('PRIVACY.md','SECURITY.md','THIRD-PARTY-NOTICES.md')
+    foreach ($doc in $docs) {
+        Copy-Item -LiteralPath (Join-Path $root $doc) -Destination $notices
+    }
     $mit = [IO.File]::ReadAllText((Join-Path $notices 'Runtime-LICENSE.txt'))
     $text = @("ScreenLingo $version", '', "$runtime (Runtime-LICENSE.txt, Runtime-NOTICES.txt)",
         "$desktop (Desktop-LICENSE.txt)", '', ($sqlite -join ', '), 'Copyright (c) Microsoft Corporation. All rights reserved.',
@@ -92,6 +96,18 @@ try {
     Get-Content -Raw -Encoding UTF8 -LiteralPath (Join-Path $PSScriptRoot '快速开始.txt') |
         Set-Content -Encoding UTF8 -LiteralPath (Join-Path $stage '快速开始.txt')
 
+    # Check the final folder too, including everything added after dotnet publish.
+    $noticeNames = $docs + @('Apache-2.0.txt','Runtime-LICENSE.txt','Runtime-NOTICES.txt','Desktop-LICENSE.txt','ThirdParty.txt')
+    $allowed = $expected + @('快速开始.txt','Notices') + @($noticeNames | ForEach-Object { "Notices\$_" })
+    $entries = Get-ChildItem -LiteralPath $stage -Recurse -Force
+    $actual = $entries | ForEach-Object { $_.FullName.Substring($stage.Length + 1) }
+    $changes = Compare-Object -CaseSensitive $allowed $actual
+    if ($changes) { throw "Unexpected package layout: $($changes.InputObject)" }
+    foreach ($entry in $entries) {
+        if (($entry.Attributes -band [IO.FileAttributes]::ReparsePoint) -or
+            ($entry.PSIsContainer -ne ($entry.FullName -eq $notices)) -or
+            (!$entry.PSIsContainer -and $entry.Length -eq 0)) { throw "Invalid package entry: $($entry.Name)" }
+    }
     [IO.Compression.ZipFile]::CreateFromDirectory($stage, $zip, [IO.Compression.CompressionLevel]::Optimal, $true, [Text.Encoding]::UTF8)
     $testPath = Join-Path $temp '译读 解压验证'
     [IO.Compression.ZipFile]::ExtractToDirectory($zip, $testPath, [Text.Encoding]::UTF8)

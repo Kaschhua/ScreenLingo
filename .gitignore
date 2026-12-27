@@ -8,6 +8,12 @@ artifacts/
 *.user
 *.suo
 *.log
+*.log.*
+preferences*.json
+Requests/
+*.pem
+*.p8
+*.bundle
 *.pfx
 *.tmp
 

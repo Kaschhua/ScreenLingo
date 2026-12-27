@@ -83,6 +83,7 @@ internal static partial class Program
         HotkeyChecks.Run();
         PlacementChecks.Run();
         CheckPreferences();
+        CheckPrivacy();
         CheckAgentCli().GetAwaiter().GetResult();
         Console.WriteLine("PASS API request/response, cancellation, provider errors, hotkey swaps, conflicts and preferences");
         if (args.Length == 1) Preview();
@@ -460,6 +461,9 @@ internal static partial class Program
         Page("settings");
         dialog.AboutTab.IsChecked = true;
         Page("about-dark");
+        dialog.PrivacyInfo.IsExpanded = true;
+        Page("privacy-dark");
+        dialog.PrivacyInfo.IsExpanded = false;
         Assert(dialog.Icon != null && dialog.AboutLogo.Source != null && dialog.AboutPage.Visibility == Visibility.Visible &&
             dialog.ServicePage.Visibility == Visibility.Collapsed && dialog.Test.Visibility == Visibility.Collapsed &&
             dialog.VersionLabel.Text.StartsWith("v" + typeof(MainWindow).Assembly.GetName().Version!.ToString(3)), "about branding");

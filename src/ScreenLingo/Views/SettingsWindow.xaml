@@ -166,6 +166,13 @@
                         </StackPanel>
                     </Border>
                     <TextBlock Margin="6,12,6,0" Style="{StaticResource Note}" Text="反馈内容会公开显示。请先移除截图中的个人信息，切勿粘贴 API 密钥。"/>
+                    <Expander x:Name="PrivacyInfo" Header="隐私与数据存储" Margin="6,16,6,0" Foreground="{DynamicResource Ink}">
+                        <StackPanel Margin="0,7,0,0">
+                            <TextBlock Style="{StaticResource Note}" Text="选区图片、讲解文字和已启用的阅读背景会交给所选服务。第三方 CLI 可能保留记录。"/>
+                            <TextBlock Style="{StaticResource Note}" Margin="0,6,0,0" Text="API 密钥由 Windows 凭据管理器保管。阅读背景、学习本和备份在本机明文保存。旧备份可能含已删除的收藏。"/>
+                            <TextBlock Style="{StaticResource Note}" Margin="0,6,0,0" Text="详见程序目录 Notices 下的 PRIVACY.md 和 SECURITY.md。"/>
+                        </StackPanel>
+                    </Expander>
                 </StackPanel>
                 <StackPanel x:Name="ServicePage">
                     <StackPanel x:Name="ServiceFields">
